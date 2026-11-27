@@ -130,8 +130,19 @@ The remaining examples in this page use `ultipa-gqldb`; substitute the versioned
 | `-max-msg-size` | (gRPC default, 4 MB) | Max size in bytes for a single gRPC message, applies to **both** the incoming request and the outgoing response. Raise it if large `INSERT` payloads or `RETURN` result sets are being rejected with `ResourceExhausted`. The matching client-side limit must be raised too. |
 | `-config` | — | YAML or JSON config file. Command-line flags override file values. Recommended for production. See <a href="#Using-a-Config-File">Using a Config File</a>. |
 | `-generate-config` | — | Write a template config to `./gqldb.example.yml` (applying any other flags as initial values) and exit. Use this to bootstrap a config file with all keys and defaults visible. |
-| `-cache-size` | `10000` (≈40 MB) | In-memory read cache, sized in 4 KB pages (so `10000` ≈ 40 MB). The cache holds recently read storage pages so repeat lookups skip disk. Raise it for read-heavy workloads on graphs that don't fit in OS page cache; lower it to save RAM on small instances. |
-| `-mem-limit-bytes` | `0` (auto) | Soft memory limit. `0` = auto from cgroup, `-1` = disabled. |
+| `-cache-size` | auto (2% of memory, off-heap) | Minimum floor for the off-heap block cache. When unset, the block cache auto-sizes to 2% of available memory (min 302 MB, max 8 GB); setting `-cache-size` raises the floor. |
+| `-mem-limit-bytes` | `0` (auto) | Soft memory limit. `0` = auto (90% of cgroup limit when present, otherwise **75% of host RAM**, including on Windows); `-1` = disabled. |
+| `-bolt-listen` | off (`""`) | Optional Bolt protocol listen address (e.g., `:7687`; also `GQLDB_BOLT_LISTEN`). Lets Neo4j Bolt drivers (4.4 / 5.0–5.4) send GQL using existing RBAC and TLS. Do not expose on untrusted networks without `-rbac`. |
+| `-export-dir` | off (`""`) | Required directory for `EXPORT ... TO <file>` (`database.export_dir`). File exports are refused until set; must exist and neither hold nor lie inside `-db`. |
+| `-backup-dir` | off (`""`) | Optional confinement directory (`database.backup_dir`) for `BACKUP ... TO`, `RESTORE ... FROM`, `SHOW BACKUPS FROM`, and `VERIFY BACKUP`. |
+| `-max-concurrent-queries` | `0` (auto) | Server-wide concurrent query cap (`server.max_concurrent_queries`). `0` = `2 × CPU cores` (minimum 16). |
+| `-max-concurrent-queries-per-graph` | `0` (auto) | Per-graph concurrent query cap (`server.max_concurrent_queries_per_graph`). `0` = matches the server-wide limit; set a lower value on multi-graph servers to isolate noisy neighbors. |
+| `-max-held-query-slots-per-user` | `0` (off) | Optional cap (`server.max_held_query_slots_per_user`) on query slots one account may hold between requests (open transactions and unread Bolt results). |
+| `-compute-default` | `false` | Database-wide compute default (`database.compute.default` / `GQLDB_COMPUTE_DEFAULT`) for graphs without an explicit compute setting. Pair with `-compute-memory-budget` (default 50% of memory limit). |
+| `-unbounded-quantifier-depth` | `10` | Default max hop depth (`database.unbounded_quantifier_depth`) for selectorless unbounded path quantifiers (`*`, `+`, `{m,}`). |
+| `-max-whole-graph-reports` | `2` | Maximum concurrent whole-graph reports (`DB.VALIDATE_GRAPH()` and `EXPORT`) for non-admins (`database.max_whole_graph_reports`). |
+| `-login-cache-ttl` | `0` (off) | Optional TTL (`rbac.login_cache_ttl`, e.g. `2m`) to cache verified password digests in memory for short-lived clients while still re-checking roles/permissions. |
+| `-stop`, `-stop-timeout` | `5m` | Cleanly stop the running server on `-db` (or `-config`) on Linux, macOS, and Windows without killing it. Exits `0` (stopped), `1` (error/unclean stop), `2` (timeout), or `3` (not running). |
 | `-readonly` | off | Open the database in read-only mode (analysis / migration). |
 | `-reset-admin-pass` | — | Offline emergency recovery — resets the admin password and exits. Stop any running server on the same `-db` path first. |
 | `-version` / `-v` | — | Show version and exit. |
@@ -230,15 +241,19 @@ If `db.license()` returns "not configured" or similar, the `-license-file` flag 
 
 ## Stopping the Database
 
-Send SIGTERM to the process. Under `nohup` / shell-launched setups, the simplest approach is:
+Use `ultipa-gqldb -stop` with the same `-db` (or `-config`) path to stop a running server cleanly on Linux, macOS, and Windows (including `-mcp-stdio` mode):
 
 ```bash
-pkill -f ultipa-gqldb
+ultipa-gqldb -stop -db ./my.gdb
 ```
 
-Under a service manager, use the service-manager's stop command (e.g., `systemctl stop gqldb`). The database flushes outstanding writes and exits cleanly on SIGTERM. SIGKILL is only safe in HA mode where another replica holds the durable state — on a single-node install, SIGKILL can lose the last `SyncAsync` window (typically ~100 ms of writes; see <a href="/docs/operations/backup-restore" target="_blank">Backup & Restore</a> for durability options).
+`-stop` writes a stop token beside `<db>/ultipa-gqldb.run` and waits up to `-stop-timeout` (default `5m`) for the server to finish active requests, flush writes, and close the database cleanly. It never kills the process and exits with `0` (stopped), `1` (error or unclean stop), `2` (timed out while still running), or `3` (no server running on that database).
+
+Under a service manager, you can also use the service manager's stop command (e.g., `systemctl stop gqldb`), which sends SIGTERM. Stopping no longer waits for queued or running `CREATE INDEX` / `ALTER INDEX ... REBUILD` jobs — interrupted builds stay `pending` and rebuild automatically on the next open. SIGKILL is only safe in HA mode where another replica holds the durable state — on a single-node install, SIGKILL can lose the last `SyncAsync` window (typically ~100 ms of writes; see <a href="/docs/operations/backup-restore" target="_blank">Backup & Restore</a> for durability options).
 
 ## Updating
+
+> **Upgrading from 6.2 to 6.3.3 is one-way (Data Format 4 & Backup Format v2).** Take a full database backup with your existing 6.2 binary before starting 6.3.3 read-write. Once 6.3.3 opens a database read-write, earlier builds (6.2.67–6.3.2) refuse to open it or restore 6.3.3 backups without modifying files. Review <a href="/docs/operations/release-notes" target="_blank">Release Notes</a> for the full upgrade checklist before upgrading.
 
 The update procedure differs between editions:
 

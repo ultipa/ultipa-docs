@@ -32,6 +32,8 @@ The fastest path to a problem is usually the log. GQLDB writes structured lines 
 
 For ad-hoc local testing, shell redirection (`> gqldb.log 2>&1`) captures everything (stderr logs, stdout banners, panic traces) into one flat file. For production, set `-log-file` to a directory and let the rotation flags do the work; pair with a log shipper to push files into your search backend.
 
+Normal per-request completion lines are logged at `debug` (not `info`), and log writes are buffered and flushed every 100 ms, on any `warn` or higher line, and on process signals/exit.
+
 ## Metrics
 
 GQLDB runs an in-process `Monitor` that aggregates metrics from registered `MetricsCollector`s on a configurable interval (default 10s). Two collectors are built-in: **query** and **hardware**. Metric names are Prometheus-style (`ultipagqldb_*`) with `gauge` or `counter` types. Scrape them via the Prometheus endpoint (see [Scraping](#scraping)).
@@ -78,7 +80,7 @@ Hardware samples are cached for 1 s — multiple `Snapshot()` calls inside a sec
 
 ### Scraping
 
-The metrics endpoint is served by the gRPC server layer. Point your Prometheus job at the configured endpoint (consult the install or your operator); a default config typically scrapes every 15–30 s.
+The `/metrics` endpoint is served by the gRPC server layer and exports both gRPC server series and the database engine's `ultipagqldb_*` series (including plan cache `ultipagqldb_plan_cache_{hits,misses,stale,refused,clears,evictions}_total`, `_entries`, `_hit_rate`, parse cache, statement, heap, and goroutine metrics), read at each scrape. Point your Prometheus job at the configured endpoint (consult the install or your operator); a default config typically scrapes every 15–30 s. For per-graph plan cache counters inside a GQL session, run `RETURN DB.PLAN_CACHE_STATS()`.
 
 A snapshot is collected on demand each scrape — the 10s collection ticker is a pacing hint, not a hard cadence. Metric timestamps are server-side, so clock skew between scrapers shows up as a per-metric attribute.
 
@@ -88,7 +90,17 @@ A snapshot is collected on demand each scrape — the 10s collection ticker is a
 
 ## Health Checks
 
-Standard gRPC `HealthService.Check` returns `SERVING` / `NOT_SERVING`. In HA mode, the response metadata is extended with:
+Standard gRPC `HealthService.Check` and `HealthService.Watch` return `SERVING` / `NOT_SERVING` and also report graph-level storage degradation:
+
+| Field | Meaning |
+| -- | -- |
+| `degraded_graphs` | Graphs served `DEGRADED` after damaged SSTable files were set aside at open, each with a plain-text `reason` naming the affected files. |
+| `unavailable_graphs` | Graphs that cannot be served (e.g., unavailable lake sources or unopenable stores on a read-only open), each with its `reason`. |
+| `message` | One-line summary of degraded/unavailable graphs; empty when all graphs are served whole. |
+
+> **Alert on `degraded_graphs` and `unavailable_graphs`, not only `status`.** `status` stays `SERVING` while a graph is `DEGRADED` because the graph continues serving its remaining data. With RBAC enabled, both lists include only graphs the caller may read (only administrators see `__system__`), so sign health monitors in as an administrator. `HealthService.Watch` checks every 5 seconds, pushes updates when status or lists change, and ends cleanly with `UNAVAILABLE` when the server stops. The HTTP `/health` endpoint on the metrics port remains liveness-only.
+
+In HA mode, health metadata is additionally extended with:
 
 | Field | Meaning |
 | -- | -- |
@@ -107,6 +119,7 @@ A starting alert set:
 | Alert | Rule | Why |
 | -- | -- | -- |
 | **Server down** | `up{job="gqldb"} == 0` for > 1 min. | Process or scrape endpoint gone. |
+| **Degraded or unavailable graph** | `HealthService.Check` returns non-empty `degraded_graphs` or `unavailable_graphs`. | A damaged SSTable was set aside (`DEGRADED`) or a graph/lake source failed to open (`UNAVAILABLE`); restore from backup or inspect `DB.REPAIR_STORAGE()`. |
 | **No leader (HA)** | `SHOW HA STATUS` returns no `leader` for > 1 election timeout. | Cluster can't accept writes. |
 | **Replication lag high** | `lag_bytes` > workload ceiling for > 5 min. | Follower falling behind; failover would lose data. |
 | **Error rate climbing** | `rate(ultipagqldb_query_errors_total[5m]) / rate(ultipagqldb_queries_total[5m]) > 0.05`. | Workload regression or client misuse. |

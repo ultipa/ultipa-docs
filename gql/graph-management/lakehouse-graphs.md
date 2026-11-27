@@ -4,7 +4,7 @@
 
 A **lakehouse graph** lets you query existing Parquet files as a graph without importing their rows into native GQLDB storage. A mapping file identifies the node ids, edge endpoints, labels, and properties. Source data stays in the lake; GQLDB builds identifiers, caches, and compute topology for queries.
 
-**Recommended version:** GQLDB **6.2.157 or later**. The examples and behavior in this guide were verified with 6.2.157.
+**Recommended version:** GQLDB **6.3.3 or later** (this walkthrough was originally verified with 6.2.157 and updated for 6.3.3, which adds persisted lake compute autoload/property settings, compute edge property caching, and network-share error handling).
 
 This guide takes you from two small Parquet files to a graph you can query, visualize, and refresh. For all mapping options, supported queries, automatic refresh, permissions, and operational limits, see <a href="/docs/gql/lakehouse-reference">Lakehouse Reference</a>.
 
@@ -175,7 +175,7 @@ The count is now `4`, and the returned paths reach Diana. No server restart is r
 
 ## Recovery
 
-An inaccessible recorded source is listed as `UNAVAILABLE`; other graphs remain usable. Correct access and retry with `DB.REFRESH_LAKE_GRAPH`. After a server restart, an enabled lake graph may need `ALTER GRAPH social SET COMPUTE REBUILD` before traversal. See <a href="/docs/gql/lakehouse-reference#Catalog-and-Restart-Behavior">restart behavior</a> and <a href="/docs/gql/lakehouse-reference#Recovery">recovery procedures</a>.
+An inaccessible recorded source is listed as `UNAVAILABLE`; other graphs remain usable. Correct access and retry with `DB.REFRESH_LAKE_GRAPH`. In GQLDB 6.3+, `SET COMPUTE AUTOLOAD ON` and `SET COMPUTE PROPERTY` settings persist across restarts for lake graphs; without autoload enabled, run `ALTER GRAPH social SET COMPUTE REBUILD` after a restart before traversal. See <a href="/docs/gql/lakehouse-reference#Catalog-and-Restart-Behavior" target="_blank">restart behavior</a> and <a href="/docs/gql/lakehouse-reference#Recovery" target="_blank">recovery procedures</a>.
 
 ## Backup and Restore
 

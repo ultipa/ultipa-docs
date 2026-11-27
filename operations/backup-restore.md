@@ -132,7 +132,7 @@ RESTORE GRAPH FROM "data/backups/full.gqlbackup.tar.gz" OVERWRITE
 RESTORE GRAPH FROM "data/backups/incr.gqlbackup.inc.tar.gz" OVERWRITE
 ```
 
-Missing an incremental in the chain is a fatal error at restore time. A weekly full + daily incremental pattern is the common scheduling shape — small nightly footprint, recovery never further than one full away.
+Missing an incremental in the chain is a fatal error at restore time. In GQLDB 6.3.3 and later, incremental restores keep the newest row version by sequence number, restoring an incremental onto a mismatched base is refused, and an incremental whose base predates a `TRUNCATE GRAPH`, `DROP` + `CREATE`, or bottom-level deletion drop is automatically written as a **full backup** with a warning. If upgrading from 6.2.67–6.3.2, take a fresh full backup before continuing incremental chains. A weekly full + daily incremental pattern is the common scheduling shape — small nightly footprint, recovery never further than one full away.
 
 ## Database-Level
 
@@ -346,9 +346,11 @@ The following are **not** in the backup:
 
 | Statement / function | Required RBAC operation |
 | -- | -- |
-| `BACKUP GRAPH`, `BACKUP DATABASE`, `db.backup()`, `DROP BACKUP` | `OpBackup` |
-| `RESTORE GRAPH`, `RESTORE DATABASE`, `db.restore()` | `OpRestore` |
-| `SHOW BACKUPS`, `SHOW BACKUP`, `VERIFY BACKUP`, `db.backups()` | `OpShowSchema` |
+| `BACKUP GRAPH`, `BACKUP DATABASE`, `db.backup()`, `DROP BACKUP`, `SHOW BACKUPS FROM "<dir>"` | `BACKUP` (`OpBackup`) |
+| `RESTORE GRAPH`, `RESTORE DATABASE`, `db.restore()` | `RESTORE` (`OpRestore`) |
+| `SHOW BACKUPS` (catalog), `SHOW BACKUP`, `VERIFY BACKUP`, `db.backups()` | `SHOW_SCHEMA` (`OpShowSchema`) |
+
+To confine all backup, restore, `SHOW BACKUPS FROM`, and `VERIFY BACKUP` paths to a single server directory, start the server with `-backup-dir <dir>` (config `database.backup_dir`). With `-backup-dir` set, paths may be relative to it or absolute inside it; `..`, URLs, and symlinks escaping it are refused.
 
 Grant via RBAC; see <a href="/docs/rbac" target="_blank">Access Control</a> for role wiring.
 
@@ -369,7 +371,7 @@ Internal format details:
 | **First entry** | `backup_meta.json` — backup format version, GQLDB version, type (`full`/`incremental`), scope (`graph`/`database`), graph name, WAL sequence, node/edge counts, optional `base_backup` path for incrementals. |
 | **Body** | The SST files and metadata sidecars for the source graph. |
 
-The format is forward-compatible across patch releases. Across minor versions, a backup taken on `1.x` restores cleanly on `1.y`; the engine may run a one-shot migration on first read of older SSTs (transparent to callers — see <a href="/docs/operations/database-installation#updating" target="_blank">Installation → Updating</a>).
+GQLDB **6.3.3** writes backup metadata format **`"version": 2`** (carrying Data Format 4 SSTables). GQLDB 6.3.3 restores both v2 backups and legacy `"1.0"` backups from earlier releases, while builds prior to 6.3.3 refuse v2 backups cleanly without modifying any data. Take a backup with your earlier binary before upgrading to 6.3.3 if you need a rollback path; see <a href="/docs/operations/release-notes" target="_blank">Release Notes</a>.
 
 ## Operational Patterns
 

@@ -68,23 +68,25 @@ The `LIKE` name pattern uses SQL-style matching (case-insensitive):
 | `STRING` | — | Text value | `'hello'`, `'Alice'` |
 | `INTEGER` | `INT` | 64-bit signed integer | `42`, `-1`, `0` |
 | `FLOAT` | — | 64-bit floating point | `3.14`, `0.85` |
+| `DECIMAL` | — | Exact decimal value | `12.34` |
 | `BOOLEAN` | — | Boolean value | `true`, `false` |
+| `ANY` | — | Accepts any value unchanged | Any GQL value |
 | `NODE` | — | Graph node | Node from `MATCH` |
 | `EDGE` | — | Graph edge | Edge from `MATCH` |
 | `PATH` | — | Graph path | Path from `MATCH` |
 | `LIST<T>` | — | Typed list, `T` is any of the above | `LIST<STRING>`, `LIST<INTEGER>` |
 
-Other GQL value types (`DATE`, `TIME`, `TIMESTAMP`, `ZONED_DATETIME`, `DURATION`, `MAP`, `POINT`, `BYTES`, etc.) cannot be declared as procedure parameters or return columns. They can still appear inside the procedure body as values produced by functions or property reads (e.g., `LET d = date()`).
+Other GQL value types (`DATE`, `TIME`, `TIMESTAMP`, `ZONED_DATETIME`, `DURATION`, `MAP`, `POINT`, `BYTES`, etc.) cannot be declared as dedicated signature types (use `ANY` when passing or returning them). They can still appear inside the procedure body as values produced by functions or property reads (e.g., `LET d = date()`).
 
-These declarations are **checked but not enforced**: a mismatch raises a warning and the value is passed through unchanged rather than coerced or rejected, so a `STRING` can flow through a column declared `INTEGER`. Both the argument and the returned value are checked:
+**Strict type enforcement (6.3+):** declared scalar parameter and return-column types are **strictly enforced** on every execution route (interpreter, bytecode VM, and nested procedure calls). A type mismatch raises an error rather than emitting a warning:
 
-```
-Warning: procedure probe: parameter "n" is declared INTEGER but the argument is STRING — the value is
-passed unchanged; convert it at the call site or correct the declared type, which is what SHOW
-PROCEDURES and the tool schema publish
-```
+- `NULL` is accepted for every declared type.
+- Lossless numeric conversions are performed automatically: whole `FLOAT` values in `[-2^63, 2^63)` for `INTEGER`, integers up to `2^53` in magnitude for `FLOAT`, and `INTEGER`, `FLOAT`, or `DECIMAL` for `DECIMAL`.
+- Mismatched types are refused: fractional floats for `INTEGER`, integers beyond `2^53` for `FLOAT`, strings for numeric or boolean types (`'2'` is not coerced to `2`), non-strings for `STRING`, and non-booleans for `BOOLEAN`.
+- `LIST<T>`, `NODE`, `EDGE`, and `PATH` declarations are not element-checked at runtime, and `ANY` accepts any value unchanged.
+- An invalid argument is refused before the body runs (no writes occur). An invalid return value is detected after the body runs; outside an explicit transaction, writes made by the body remain stored and the error is marked partly stored (`WritesCommitted` / `partly_stored`).
 
-Convert the value at the call site (`to_integer()`, `to_float()`, `to_string()`), or correct the declared type — the declaration is what `SHOW PROCEDURES` and the generated tool schema publish to callers. Where the type matters for correctness, validate it inside the procedure body as well.
+Convert values explicitly (`TO_INTEGER()`, `TO_FLOAT()`, `TO_DECIMAL()`, `TO_STRING()`, `TO_BOOLEAN()`), update the declaration with `CREATE OR REPLACE PROCEDURE`, or declare `ANY` when a parameter or return column legitimately accepts multiple types. When a procedure is invoked `ON` a projection, it executes on that projection or is refused if unsupported rather than running against the full graph.
 
 ### With No Parameters
 
@@ -141,7 +143,7 @@ CALL find_nodes('Book')      -- label='Book', limit=default
 CALL find_nodes('Book', 5)   -- label='Book', limit=5
 ```
 
-Default values are supported only for the primitive types `STRING`, `INTEGER`/`INT`, `FLOAT`, and `BOOLEAN`. Specifying a default on `NODE`, `EDGE`, `PATH`, or `LIST<T>` is rejected at call time.
+Default values are supported for `STRING`, `INTEGER`/`INT`, `FLOAT`, `DECIMAL`, `BOOLEAN`, and `ANY`, including `NULL` and negative numeric literals (e.g., `offset: INTEGER = -1`). Default values must match the parameter's declared type; specifying a default on `NODE`, `EDGE`, `PATH`, or `LIST<T>` is rejected.
 
 ### VOID Returns
 

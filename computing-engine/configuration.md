@@ -4,7 +4,7 @@ Configure the computing engine to optimize performance for your workload. This i
 
 ## Enabling the Computing Engine
 
-The computing engine is disabled by default. Enable it per-graph using DDL commands.
+The computing engine is disabled by default. Enable it per-graph using DDL commands, or enable a database-wide default for graphs that have no explicit compute setting of their own.
 
 Enable computing engine for a graph:
 
@@ -12,7 +12,7 @@ Enable computing engine for a graph:
 ALTER GRAPH socialNetwork SET COMPUTE ENABLED
 ```
 
-It immediately starts building the topology cache asynchronously in the background. Queries and algorithms start benefiting as the cache populates. Use `SHOW COMPUTE STATUS` and watch the `available` row to know when the cache is ready (see [Monitoring](/docs/computing-engine/monitoring)).
+It immediately starts building the topology cache asynchronously in the background. While a graph's compute engine is building, traversals and algorithms fall back to storage with a warning instead of failing, and a failed build is automatically retried up to 6 times. Use `SHOW COMPUTE STATUS` and watch the `available` and `enabledBy` rows to know when the cache is ready (see <a href="/docs/computing-engine/monitoring" target="_blank">Monitoring</a>).
 
 Disable to free memory:
 
@@ -22,12 +22,22 @@ ALTER GRAPH socialNetwork SET COMPUTE DISABLED
 
 It tears the cache down and releases its memory; queries continue to work against disk-backed storage.
 
-## Autoloading at Startup
+### Database-Wide Default Switch
 
-Restarting the database does not turn the computing engine off, but it does drop the in-memory cache. So after a restart, a graph still reports `ENABLED`, but acceleration is **inactive** until the cache is rebuilt. You have two ways to rebuild it:
+To enable the compute engine automatically for every graph that does not have an explicit per-graph setting, configure `-compute-default=true`, `database.compute.default: true`, or `GQLDB_COMPUTE_DEFAULT=on` (the environment variable takes precedence). It ships **off** by default.
 
-- **Manually**: re-issue `ALTER GRAPH … SET COMPUTE ENABLED` to trigger a fresh background build.
-- **Automatically on every startup**: by flagging the graph for autoload (below).
+- Graphs enabled by the database-wide default build in the background at startup and on creation; `ALTER GRAPH <g> SET COMPUTE DISABLED` keeps a specific graph off.
+- All compute engines across the server share a process-wide memory budget defaulting to **50%** of the server's memory limit, configurable via `-compute-memory-budget` / `database.compute.memory_budget` (e.g., `8GB` or `60%`).
+- `SHOW COMPUTE STATUS` and `SHOW COMPUTE CONFIG` report `enabledBy` so you can see whether a graph is governed by its own setting or the database default.
+
+## Autoloading & Fast Restart Images
+
+Clean shutdowns write LZ4-compressed sealed restart images (topology snapshot, compute property caches, and node ID cache) so the next open reloads compute state quickly instead of scanning storage from scratch (set `GQLDB_TOPOLOGY_SNAPSHOT=off` to disable topology snapshots; any crash or mismatch automatically rebuilds from storage).
+
+Restarting the database preserves a graph's `ENABLED` setting. When autoload is off and no sealed image autoloads, you can rebuild manually or enable per-graph autoload:
+
+- **Manually**: re-issue `ALTER GRAPH … SET COMPUTE ENABLED` (or `REBUILD`) to trigger a background build.
+- **Automatically on every startup**: flag the graph for autoload (below).
 
 To have a graph's topology build **automatically** at database open, flag it for autoload:
 
@@ -89,7 +99,7 @@ ALTER GRAPH smallGraph SET COMPUTE MEMORY_LIMIT 512MB
 
 The two sub-limits (`TOPOLOGY_LIMIT`, `PROPERTY_LIMIT`) let you reserve memory for one cache without letting the other crowd it out. If only `MEMORY_LIMIT` is set, the engine partitions it internally. Setting `PROPERTY_LIMIT` to `0` disables property caching entirely (topology-only mode).
 
-**`GOMEMLIMIT` is the real ceiling, not physical RAM.** The whole database process runs under a soft memory limit set by the `GOMEMLIMIT` environment variable, not by the machine's physical RAM. This is the absolute outer wall: the GQL limits above (`MEMORY_LIMIT`, `TOPOLOGY_LIMIT`, `PROPERTY_LIMIT`) only partition memory underneath it. A 512 GB host with `GOMEMLIMIT=96GiB` can only grow the process to ~96 GB, no matter how high you set the GQL limits.
+**`GOMEMLIMIT` / auto memory limit is the real ceiling, not physical RAM.** The database process runs under a soft memory limit — `GOMEMLIMIT`, `--mem-limit-bytes`, 90% of a cgroup limit, or **75% of host RAM** by default when none of those are set (`--mem-limit-bytes=-1` disables). This is the absolute outer wall: the GQL limits above (`MEMORY_LIMIT`, `TOPOLOGY_LIMIT`, `PROPERTY_LIMIT`) only partition memory underneath it. A 512 GB host with `GOMEMLIMIT=96GiB` can only grow the process to ~96 GB, no matter how high you set the GQL limits.
 
 **What goes wrong:** as a build nears `GOMEMLIMIT`, the runtime spends almost all CPU on garbage collection trying to stay under the limit, and a large build slows to a crawl. Rather than hang, a build that crosses **~90%** of `GOMEMLIMIT` **fails loudly** with `buildState=FAILED` and an actionable error.
 
@@ -181,7 +191,14 @@ By default, only topology (node/edge connections) is cached. For frequently acce
 - Each cached property increases memory usage
 - Cache properties selectively, not all properties
 
-Two forms are available — a per-label form for configuring one label at a time, and a bulk form for configuring multiple labels in a single statement. Both write to the same property-cache configuration.
+Two forms are available — a per-label form for configuring one label at a time, and a bulk form for configuring multiple labels in a single statement. Both write to the same property-cache configuration, and `SET COMPUTE PROPERTY` is **all-or-nothing** across all graph types (including Lakehouse graphs, which also support caching edge properties directly from Parquet columns): if any part of the update fails, the previous property scope remains unchanged.
+
+### Snapshot Reads on Compute Graphs (Opt-In Preview)
+
+By default, queries served from the compute engine read the live compute state rather than a storage-level snapshot. Two opt-in startup environment variables are available for exact snapshots alongside concurrent writes (both **off** by default):
+
+- `GQLDB_COMPUTE_VERSIONED_READS=on` *(preview)*: serves exact statement and transaction snapshots directly from the compute engine beside writes (configurable commit-apply wait via `GQLDB_COMPUTE_VERSION_WAIT`, default `1s`).
+- `GQLDB_COMPUTE_SNAPSHOT_READS=on`: enables the read-gate fallback that routes compute reads colliding with concurrent writes back to storage.
 
 ### Per-Label Form
 

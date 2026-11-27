@@ -4,7 +4,7 @@
 
 This page describes Parquet-backed lake graphs declared with `CREATE GRAPH ... WITH LAKE MAPPING`. For a runnable example, start with <a href="/docs/gql/lakehouse-graphs">Lakehouse Graphs</a>.
 
-**Recommended version:** GQLDB **6.2.157 or later**. The examples and behavior in this reference were verified with 6.2.157. This is the verification baseline, not the version in which every feature first appeared.
+**Recommended version:** GQLDB **6.3.3 or later**. Lakehouse compute autoload/property persistence, compute edge property caching, symlink/junction confinement, float predicate pruning fixes, and storage-unavailable (`5026`) error reporting require 6.3.3+.
 
 Lake graphs read source files in place and are read-only. Their declarations, identifiers, and caches are maintained by GQLDB; the source files are never updated by GQL statements. Native writable graphs can coexist in the same database.
 
@@ -322,14 +322,14 @@ Scheduled failures, missing-source warnings, added rows, and recovery are report
 
 Declarations persist in the database directory. `SHOW GRAPHS` and `DESCRIBE GRAPH social` expose graph identity, creation time, counts, and availability; `SHOW NODE LABELS` / `SHOW EDGE LABELS` expose mapped labels.
 
-Compute enablement also persists, but the ready topology does not. After reopening an enabled lake graph, rebuild and inspect its state:
+Compute enablement, `SET COMPUTE AUTOLOAD ON`, and `SET COMPUTE PROPERTY` lists (including edge property caching from Parquet columns) persist across restarts in GQLDB 6.3+. If `AUTOLOAD` is not enabled on the graph, rebuild and inspect its state after reopening:
 
 ```gql
 ALTER GRAPH social SET COMPUTE REBUILD
 SHOW COMPUTE STATUS ON GRAPH social
 ```
 
-Wait for `READY` before traversal. **Verified limitation in 6.2.157:** `SET COMPUTE AUTOLOAD ON` builds the lake topology for the current process, but its autoload setting is not retained for this graph kind across restart. Do not rely on it to rebuild a lake graph automatically; include `REBUILD` and a readiness check in your startup procedure. This does not prevent the mapping's refresh schedule from being restored.
+Wait for `READY` before traversal. *(In 6.2.157, `SET COMPUTE AUTOLOAD ON` was not retained across restarts for lake graphs; this is resolved in 6.3.3.)*
 
 Identifier caches can reduce repeated startup work, but a restart can still read source metadata and rebuild compute state. Keep mapping and data paths stable, and provision memory for building the topology as well as steady-state queries.
 
@@ -355,7 +355,7 @@ DROP GRAPH social
 
 This removes the declaration, not the mapping or source Parquet files. Lake graph rename is refused; manage the declaration explicitly rather than renaming it onto another graph.
 
-Permission, I/O, and timeout failures are reported as access failures rather than empty matches. Filesystem access deadlines are not a total deadline for a full graph open: a large id scan can take longer. Mount directory caches can hide newly added or deleted files until they expire.
+Permission, I/O, and timeout failures are reported as access failures rather than empty matches or missing paths. When a network share (NFS/SMB) stops answering a `.parquet` read, GQLDB returns engine code **`5026`** (gRPC `FAILED_PRECONDITION` with reason `STORAGE_UNAVAILABLE`) naming the stalled file, or includes the storage-wait reason in deadline/cancellation answers. Filesystem access deadlines are not a total deadline for a full graph open: a large id scan can take longer. Mount directory caches can hide newly added or deleted files until they expire. Symlinks and Windows junctions resolving outside `lake_allowed_roots` are refused on declaration, refresh, and reopen (in both Parquet and SQL-backed lake engines).
 
 During database restore, lake graph operations can be refused while declarations are being replaced. Wait for restore completion, then inspect availability before retrying.
 
@@ -392,7 +392,7 @@ For broader compute sizing and status fields, see <a href="/docs/computing-engin
 
 Lake graphs take no license graph slot, and their rows do not count toward licensed node or edge limits. Native graphs in the same database remain subject to the normal limits. Resource usage and the edition's terms still apply; quota exclusion does not grant additional deployment rights.
 
-**Do not roll a database containing lake declarations back below 6.2.143.** Those binaries do not recognize the declaration catalog and can silently omit lake graphs. Preserve database backups and external mapping/data files before changing versions. Use the recommended baseline for the documented permission, recovery, and refresh behavior.
+**Upgrade & rollback compatibility:** once GQLDB **6.3.3** opens a database read-write, it upgrades `meta.json` to **Data Format 4** (and backups to format v2), which all earlier builds refuse without modifying files — take a full backup with your earlier binary before upgrading (see <a href="/docs/operations/release-notes" target="_blank">Release Notes</a>). Never roll a database containing lake declarations back below 6.2.143. Preserve database backups and external mapping/data files before changing versions.
 
 ## Troubleshooting
 
@@ -405,7 +405,7 @@ Lake graphs take no license graph slot, and their rows do not count toward licen
 | No resolved edges / growing `pendingEdges` | Compare node ids and endpoint types and check for late node partitions. |
 | Traversal refused immediately after enabling compute | Wait for `SHOW COMPUTE STATUS` to report `READY`. |
 | Query refused despite ready compute | Compare the exact query shape with [Query Support](#Query-Support); some patterns have no lake execution path. |
-| Compute says enabled but `buildState` is `NONE` after restart | Run `ALTER GRAPH social SET COMPUTE REBUILD` and wait for `READY`; see the 6.2.157 autoload limitation above. |
+| Compute says enabled but `buildState` is `NONE` after restart | Enable `ALTER GRAPH social SET COMPUTE AUTOLOAD ON` (persisted in 6.3+) or run `ALTER GRAPH social SET COMPUTE REBUILD` and wait for `READY`. |
 | Refresh says `success_with_missing_files` | Inspect warnings and inventory, then restore the expected immutable source files. |
 | Source file changed | Stop in-place rewrites; reopen the graph to load rewritten data under maintenance. |
 | Counts update but new paths do not | Inspect `computeApplied`, `rebuildRequired`, `computeNote`, and compute status. |

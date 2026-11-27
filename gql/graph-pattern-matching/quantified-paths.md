@@ -30,6 +30,12 @@ A lower bound of `0` is allowed when paired with a positive upper bound (`{0,n}`
 - `(...){0,n}(b)`: binds each `b`.
 - A quantifier applied to an entire standalone path pattern (no node pattern outside it) contributes nothing for the zero-repetition case; only its one-or-more-repetition matches are returned.
 
+### Unbounded Quantifier Depth & Path Limits
+
+- **Selectorless unbounded quantifiers (`*`, `+`, `{m,}`):** when no shortest/any selector is present, GQLDB searches up to **10 repetitions by default** and attaches a warning stating the cap. Change the default with `-unbounded-quantifier-depth` (`database.unbounded_quantifier_depth`), or write an explicit upper bound such as `{1,20}` for queries that need longer paths.
+- **Shortest and `ANY` selectors:** `ANY SHORTEST`, `SHORTEST`, `ALL SHORTEST`, `ANY` (single path), and `KHOP` with an unbounded quantified edge between two nodes search to arbitrary depth rather than stopping at 10 hops (`SHORTEST k` / `ANY k` with `k > 1`, `SHORTEST k GROUPS`, lower bounds above 1, and `CHEAPEST` retain the configured default depth with a warning).
+- **Configured path-result limits:** when a server path-result limit is set and a path pattern exceeds it, the query fails with an error naming the limit instead of silently truncating results (the limit is off by default; pure counts such as `RETURN count(p)` are not subject to it).
+
 ## Example Graph
 
 <center><img src="images/quantified-paths-example.jpg"/></center>

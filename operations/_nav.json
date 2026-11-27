@@ -40,6 +40,10 @@
     {
       "file": "diagnostics-and-repair.md",
       "title": "Diagnostics and Repair"
+    },
+    {
+      "file": "release-notes.md",
+      "title": "Release Notes"
     }
   ]
 }

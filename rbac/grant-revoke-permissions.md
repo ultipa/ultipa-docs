@@ -2,7 +2,7 @@
 
 ## Overview
 
-Ultipa GQLDB provides 40 fine-grained permission operations organized by category. Each operation can be applied at one or more scopes: the database, a specific graph, a node label, an edge label, or a stored procedure within a graph.
+Ultipa GQLDB provides fine-grained permission operations organized by category. Each operation can be applied at one or more scopes: the database, a specific graph, a node label, an edge label, or a stored procedure within a graph.
 
 When a user attempts an operation, access is allowed only if one of their roles has been granted that permission for the requested scope. Otherwise it is rejected. This is **default-deny**: a user starts with no access and gains only what is explicitly granted.
 
@@ -30,7 +30,8 @@ A grant at graph scope does not stand in for one at database scope. These operat
 | Operation | Needed at database scope for |
 | -- | -- |
 | `USER_MANAGEMENT`, `ROLE_MANAGEMENT`, `GRANT_MANAGEMENT` | Every account and permission statement |
-| `BACKUP`, `RESTORE` | `BACKUP DATABASE`, `RESTORE DATABASE`, and `LOAD CSV` (which needs `RESTORE`) |
+| `BACKUP`, `RESTORE` | `BACKUP DATABASE`, `RESTORE DATABASE`, `SHOW BACKUPS FROM '<dir>'` (`BACKUP`), and server-file `LOAD CSV` / `LOAD DATA` / `LOAD ONTOLOGY` / `LOAD PREFIX ALL` (`RESTORE`) |
+| `EXPORT_FILE` | `EXPORT ... TO <file>` (in addition to configuring `-export-dir`; built-in admin and `backup_admin` hold it; `BACKUP` alone does not grant it) |
 | `DECLARE_LAKE_GRAPH` | Declaring a lake graph, in addition to `CREATE_GRAPH`; querying also needs `READ` |
 | `MANAGE_QUERY`, `MANAGE_TASK` | Seeing, cancelling or stopping **other accounts'** queries, transactions and tasks |
 
@@ -48,7 +49,7 @@ MATCH (n:account) RETURN count(n)     -- permission denied
 MATCH (n) RETURN count(n)             -- 92: narrowed to the permitted label, not an error
 ```
 
-The last case is worth knowing: a query that names no label returns **fewer rows** instead of failing, so a result that looks short may be the permission boundary rather than missing data.
+The last case is worth knowing: a query that names no label returns **fewer rows** instead of failing, so a result that looks short may be the permission boundary rather than missing data. Accounts whose read access on a graph is restricted to specific labels are refused `EXPORT` and the bulk `Export` RPC (`PERMISSION_DENIED`), and AI functions/MCP tools only expose their permitted labels without counts.
 
 ### Account Statements and Transactions
 
@@ -106,12 +107,13 @@ Returns columns `operation`, `description`, and `valid_scopes`.
 | `SHOW_SCHEMA` | View schema metadata | DATABASE, GRAPH |
 | `ALL_SCHEMA` | All DDL schema operations | DATABASE, GRAPH |
 
-### Backup & Restore
+### Backup, Restore & Export
 
 | Operation | Description | Valid Scopes |
 | -- | -- | -- |
-| `BACKUP` | Backup graphs or database | DATABASE |
-| `RESTORE` | Restore graphs or database | DATABASE |
+| `BACKUP` | Backup graphs or database, and inspect directories with `SHOW BACKUPS FROM` | DATABASE |
+| `RESTORE` | Restore graphs or database, and load server-side files (`LOAD CSV`, `LOAD DATA`, `LOAD ONTOLOGY`, `LOAD PREFIX ALL`) | DATABASE |
+| `EXPORT_FILE` | Write file exports with `EXPORT ... TO <file>` inside `-export-dir` (included in admin and `backup_admin`; not implied by `BACKUP`) | DATABASE |
 
 ### Stored Procedures & Algorithms
 

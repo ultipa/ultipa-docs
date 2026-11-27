@@ -186,12 +186,14 @@ An application that keeps issuing statements after one fails must issue `ROLLBAC
 
 ### Snapshot Isolation
 
-When a transaction begins, the database captures a point-in-time snapshot. All reads within the transaction see data as it was at that moment, regardless of what other transactions do afterward.
+On storage-backed graphs, GQLDB provides both **statement-level snapshots** (read-only statements outside an explicit transaction observe one atomic moment across nodes, labels, and edges) and **transaction-level repeatable-read snapshots** captured at `START TRANSACTION` / `BEGIN`:
 
-This means:
-- Your queries always return consistent results throughout the transaction.
-- Other transactions' uncommitted (or even committed) changes won't suddenly appear in your reads.
-- Two transactions running at the same time won't interfere with each other's reads.
+- Your queries see data as it was at `BEGIN`, regardless of commits from other sessions afterward.
+- Other transactions' uncommitted (or committed) changes do not appear in your reads.
+- Statements containing `MERGE`, `UPSERT`, named `CALL`, or `EXEC` read the latest committed state to preserve upsert/merge conflict semantics.
+- On compute-enabled graphs, queries read live compute state by default unless the opt-in versioned compute reads preview (`GQLDB_COMPUTE_VERSIONED_READS=on`) or snapshot read gate (`GQLDB_COMPUTE_SNAPSHOT_READS=on`) is enabled; see <a href="/docs/computing-engine/configuration#Snapshot-Reads-on-Compute-Graphs-Opt-In-Preview" target="_blank">Computing Engine → Configuration</a>.
+
+Administrative transaction commands (`SHOW TRANSACTIONS`, `STOP`/`KILL TRANSACTION`, `RESET TRANSACTIONS`) use 4 reserved admin slots so they remain responsive even when all query slots are saturated.
 
 ### Read-Your-Own-Writes (RYOW)
 

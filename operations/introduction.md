@@ -11,6 +11,8 @@ This section covers GQLDB administration and operations, including the tasks an 
 - **Backup & restore:** taking hot full and incremental backups at graph or database scope, listing and verifying archives, dropping catalog entries, restoring with or without overwrite. See <a href="/docs/operations/backup-restore" target="_blank">Backup & Restore</a>.
 - **Monitoring:** logs, Prometheus-style metrics, gRPC health checks, HA telemetry, query monitoring, memory-pressure watermark, alert-worthy signals. See <a href="/docs/operations/monitoring" target="_blank">Monitoring</a>.
 - **Performance:** indexes, compute engine, edge `_id`, memory and WAL flags, statistics freshness, storage hardware, HA read routing, bulk import. A catalog of levers with links to canonical references. See <a href="/docs/operations/performance" target="_blank">Performance</a>.
+- **Diagnostics & repair:** validating graph/storage integrity, handling `DEGRADED` graphs, additive index/stats rebuilds, and confirmed storage repair. See <a href="/docs/operations/diagnostics-and-repair" target="_blank">Diagnostics and Repair</a>.
+- **Release notes & upgrade guidance:** version-by-version features, breaking changes, upgrade procedures, and fixes. See <a href="/docs/operations/release-notes" target="_blank">Release Notes</a>.
 
 ## What's NOT in This Section
 

@@ -12,7 +12,7 @@ This page covers the statements and functions that audit a graph's health and re
 | [`db.repair_label_index()`](#db-repair_label_index) | Rebuild node label index + edge reverse-adjacency index. | Additive |
 | [`ALTER INDEX … REBUILD`](#alter-index-rebuild) | Rebuild a property index. | Additive |
 | [`REBUILD VECTOR INDEX`](#rebuild-vector-index) | Rebuild a vector index. | Additive |
-| [`db.repair_storage()`](#db-repair_storage) | Quarantine unreadable SSTables so the graph can serve its remaining data. | **Destructive** |
+| [`db.repair_storage()`](#db-repair_storage) | Dry-run report by default; with `{confirm: true}`, accepts loss on set-aside SSTables or quarantines unreadable SSTables so the graph returns to `READY`. | Read-only by default; **Destructive** with `{confirm: true}` |
 | [`db.delete_orphans_edges()`](#db-delete_orphans_edges) | Delete every edge whose endpoint nodes don't resolve. | **Destructive** |
 
 ## Validation
@@ -88,6 +88,8 @@ RETURN db.reload_stats()
 
 `db.rebuild_stats()` and `db.repair_stats()` are aliases of the same function.
 
+> **6.3 upgrade note:** running `RETURN DB.REBUILD_STATS()` once on an upgraded, restored, or crash-recovered graph builds its complete written-property record and activates the never-written node property shortcut (read-only queries filtering on a node property never written in that graph return 0 rows immediately with a warning).
+
 > `O(N + E)` — not a hot-path operation. Schedule it as maintenance.
 
 Top-level statement form of the same operation:
@@ -98,23 +100,35 @@ RELOAD STATS
 
 ### db.repair_label_index()
 
-Rebuilds the **node label index** (from node records) and the **edge reverse-adjacency index** (from edges). Idempotent. Run after `db.validate_graph()` shows `label_index_drift` or `edge_index_drift`.
+Rebuilds the **node label index** (from node records) and the **edge reverse-adjacency index** (from edges). Idempotent. Run after `db.validate_graph()` shows `label_index_drift` or `edge_index_drift`, or once per existing graph after upgrading to 6.3 to backfill source-node and edge `_id`s into the covering incoming-edge index (`edges_in`) for faster reverse edge traversals.
 
 ```gql
 RETURN db.repair_label_index()
 ```
 
+### Pre-6.2.142 Key-Order Check (`ultipa-gqldb-keyorder-check`)
+
+Databases with SSTable files written prior to 6.2.142 may contain out-of-order keys. Run the standalone read-only `ultipa-gqldb-keyorder-check` utility (supports `-json`, exit codes `0` clean / `1` affected / `2` incomplete) alongside a live server before upgrading to estimate first-open repair time. On first read-write open, GQLDB proves key order on unstamped files and rewrites any out-of-order SSTables before serving (read-only opens refuse disordered stores until opened read-write once).
+
 ## Repair: Destructive
 
-The repairs in this section **remove data or quarantine files**. They are appropriate as a last resort after `db.validate_graph()` reports issues that the additive repairs cannot fix. Take a backup first.
+The repairs in this section **remove data or accept loss on quarantined files**. They are appropriate as a last resort after `db.validate_graph()` reports issues that the additive repairs cannot fix. Take a backup first.
 
 ### db.repair_storage()
 
-Quarantines unreadable SSTables across the current graph's stores so the graph can serve its remaining data. Returns the post-repair `storage_health` report — `quarantined` lists what was moved aside (and is no longer queryable).
+When a read-write open encounters a damaged or unopenable SSTable, GQLDB sets the damaged file aside and serves the graph as **`DEGRADED`** (attaching a warning to every statement, non-query RPC, and MCP tool response; read-only opens still leave the graph `UNAVAILABLE`).
+
+`db.repair_storage()` is **dry-run by default** — called without `{confirm: true}`, it lists the degraded/set-aside files and changes nothing:
 
 ```gql
-RETURN db.repair_storage()
+-- Dry-run report (changes nothing)
+RETURN db.repair_storage('myGraph')
+
+-- Accept the data loss and return the graph to READY
+RETURN db.repair_storage('myGraph', {confirm: true})
 ```
+
+Passing `{confirm: true}` acknowledges the loss (`lossAccepted`), returns the graph to `READY`, and clears the per-statement `DEGRADED` warning. To recover the lost rows instead of accepting the loss, restore the graph from a backup taken before the damage (`RESTORE GRAPH FROM '<archive>' OVERWRITE`).
 
 If the engine determines an SSTable is **blocked** (environmental — file lock, permission, etc.) rather than corrupt, the call refuses with an error rather than quarantining healthy data. Resolve the environment issue and re-run.
 
