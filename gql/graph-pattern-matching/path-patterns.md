@@ -67,6 +67,8 @@ MATCH p = ()-[:FOLLOWS]->()
 RETURN p
 ```
 
+To return only selected properties or pure topology on matched paths instead of every stored property, append property projection (`p{_id, name}`, `p{}`, or `p{-embedding}`) in `RETURN`. See <a target="_blank" href="/docs/gql/return#Path-and-Element-Property-Projection">RETURN → Path and Element Property Projection</a>.
+
 ## Path Pattern Prefix
 
 There are two types of path pattern prefixes: <a href="#Path-Mode">Path Mode</a> and <a href="#Path-Selector">Path Selector</a>.

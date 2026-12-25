@@ -34,22 +34,19 @@ To enable the compute engine automatically for every graph that does not have an
 
 Clean shutdowns write LZ4-compressed sealed restart images (topology snapshot, compute property caches, and node ID cache) so the next open reloads compute state quickly instead of scanning storage from scratch (set `GQLDB_TOPOLOGY_SNAPSHOT=off` to disable topology snapshots; any crash or mismatch automatically rebuilds from storage).
 
-Restarting the database preserves a graph's `ENABLED` setting. When autoload is off and no sealed image autoloads, you can rebuild manually or enable per-graph autoload:
+- **Automatically on every startup**: enabled graphs build automatically at startup unless `AUTOLOAD OFF` is explicitly set.
 
-- **Manually**: re-issue `ALTER GRAPH … SET COMPUTE ENABLED` (or `REBUILD`) to trigger a background build.
-- **Automatically on every startup**: flag the graph for autoload (below).
-
-To have a graph's topology build **automatically** at database open, flag it for autoload:
+From GQLDB **6.4**, enabling compute with `ALTER GRAPH <graphName> SET COMPUTE ENABLED` automatically persists autoload across restarts as well (so the graph rebuilds at every open regardless of `-compute-default`). Use `AUTOLOAD OFF` to keep compute enabled without building at startup (then build manually later via `SET COMPUTE REBUILD`):
 
 ```gql
--- Build this graph's topology automatically on every database open
+-- Force autoload ON explicitly (also sets COMPUTE ENABLED)
 ALTER GRAPH socialNetwork SET COMPUTE AUTOLOAD ON
 
--- Back to manual (re-issue SET COMPUTE ENABLED after a restart)
+-- Keep COMPUTE ENABLED, but do not build automatically at database open
 ALTER GRAPH socialNetwork SET COMPUTE AUTOLOAD OFF
 ```
 
-`AUTOLOAD` is persisted per graph and takes effect only when compute is also `ENABLED`. Default is **OFF**. Setting it does not trigger a build immediately, it governs what happens at the next open, and that build runs in the background so the open stays fast.
+`AUTOLOAD` is persisted per graph and takes effect when compute is enabled (`SET COMPUTE AUTOLOAD ON` enables compute as well). On earlier 6.3.x builds (with `-compute-default` off), plain `SET COMPUTE ENABLED` built the topology for the current run only until `AUTOLOAD ON` was run.
 
 **Process-wide override.** The `GQLDB_COMPUTE_AUTOLOAD` environment variable overrides the per-graph flags for the whole process:
 
@@ -59,7 +56,7 @@ ALTER GRAPH socialNetwork SET COMPUTE AUTOLOAD OFF
 | `1` | Autoload every compute-enabled graph, ignoring per-graph flags. |
 | `0` | Disable autoload entirely (operational kill-switch). |
 
-When several graphs autoload at once, loading adapts to the storage device — serial on rotational disks (HDD) to avoid thrashing one spindle, bounded-parallel on flash (SSD/NVMe). The device class is detected automatically. Inside containers, where block-device introspection is unreliable, set `GQLDB_COMPUTE_STORAGE_CLASS` (`hdd` / `ssd` / `nvme` / `auto`) explicitly.
+When several graphs autoload at once, loading adapts to the storage device — serial on rotational disks (HDD) to avoid thrashing one spindle, bounded-parallel on flash (SSD/NVMe). The device class is detected automatically (including native non-admin Windows SSD/NVMe/HDD volumes in 6.4). On unclassified virtual/cloud volumes or containers, set `GQLDB_STORAGE_CLASS` (`hdd` / `ssd` / `nvme` / `auto`; legacy alias `GQLDB_COMPUTE_STORAGE_CLASS`) explicitly so flash volumes do not take the conservative HDD path.
 
 ## Memory Limits
 
@@ -99,7 +96,9 @@ ALTER GRAPH smallGraph SET COMPUTE MEMORY_LIMIT 512MB
 
 The two sub-limits (`TOPOLOGY_LIMIT`, `PROPERTY_LIMIT`) let you reserve memory for one cache without letting the other crowd it out. If only `MEMORY_LIMIT` is set, the engine partitions it internally. Setting `PROPERTY_LIMIT` to `0` disables property caching entirely (topology-only mode).
 
-**`GOMEMLIMIT` / auto memory limit is the real ceiling, not physical RAM.** The database process runs under a soft memory limit — `GOMEMLIMIT`, `--mem-limit-bytes`, 90% of a cgroup limit, or **75% of host RAM** by default when none of those are set (`--mem-limit-bytes=-1` disables). This is the absolute outer wall: the GQL limits above (`MEMORY_LIMIT`, `TOPOLOGY_LIMIT`, `PROPERTY_LIMIT`) only partition memory underneath it. A 512 GB host with `GOMEMLIMIT=96GiB` can only grow the process to ~96 GB, no matter how high you set the GQL limits.
+**`MEMORY_LIMIT`, `TOPOLOGY_LIMIT`, `PROPERTY_LIMIT`, and `SET COMPUTE ENGINE` take effect on the next build.** If the compute engine is already loaded, run `ALTER GRAPH <graphName> SET COMPUTE REBUILD` for updated limits or engine choice to apply.
+
+**`GOMEMLIMIT` / auto memory limit is the real ceiling, not physical RAM.** The database process runs under a soft memory limit — `GOMEMLIMIT`, `--mem-limit-bytes`, **80%** of cgroup v2 `memory.high` (**90%** of `memory.max` / cgroup v1), or **75% of host RAM** by default when none of those are set (`--mem-limit-bytes=-1` disables). This is the absolute outer wall: the GQL limits above (`MEMORY_LIMIT`, `TOPOLOGY_LIMIT`, `PROPERTY_LIMIT`) only partition memory underneath it. A 512 GB host with `GOMEMLIMIT=96GiB` can only grow the process to ~96 GB, no matter how high you set the GQL limits.
 
 **What goes wrong:** as a build nears `GOMEMLIMIT`, the runtime spends almost all CPU on garbage collection trying to stay under the limit, and a large build slows to a crawl. Rather than hang, a build that crosses **~90%** of `GOMEMLIMIT` **fails loudly** with `buildState=FAILED` and an actionable error.
 
@@ -208,7 +207,7 @@ Cache the listed properties for a single label:
 ALTER GRAPH socialNetwork SET COMPUTE PROPERTY :User(name, age, verified)
 ```
 
-The same syntax works for node and edge labels. The system decides node vs edge by looking at how the label is actually used in the data: if at least one edge with that label exists, it's treated as an edge property cache; otherwise it's treated as a node property cache.
+The same syntax works for node and edge labels. In **closed graphs**, the schema decides node vs. edge routing immediately even before any edges or nodes exist (`NODE` types route to node property cache, `EDGE` types route to edge property cache). In **open graphs**, the data decides: if edges with that label exist, it is treated as an edge property cache; if only nodes carry it, as a node property cache; if neither exists yet, both scopes record it until data arrives.
 
 Repeated statements for the same label **replace** the previous setting, not merge with it. For example, `:User(name)` followed by `:User(age)` ends up caching only `age`. To cache multiple properties on a label, list them all in one statement: `:User(name, age)`.
 

@@ -83,6 +83,40 @@ Result: `p`
 
 <center><img src="images/return-1.jpg"/></center>
 
+### Path and Element Property Projection
+
+By default, returning a node, edge, or path includes every property stored on each element. Append `{...}` (or `.{...}` anywhere an expression is accepted) to project or exclude properties while preserving the native `Path`, `Node`, or `Edge` return type:
+
+| Form | Behavior |
+| -- | -- |
+| `path{_id, name}` | Keep only the listed properties (`_id`, `_uuid`, labels, and edge endpoints are structural and always preserved). |
+| `path{}` | Return pure topology (structural fields only; strip all stored properties). |
+| `path{*}` | Keep all properties (explicit wildcard). |
+| `path{-embedding, -bio}` | Exclude the listed properties (useful for dropping large vectors or text fields). |
+| `path.{_id, name}` | Equivalent dot-brace syntax valid in any expression position. |
+
+The same projection syntax applies to single nodes (`n{name, dept}`), single edges (`e{weight}`), lists of elements or paths (`NODES(path){name}`, `COLLECT(path{name})`), maps, and `OPTIONAL MATCH` results (`NULL` propagates to `NULL`). When unaliased, `RETURN path{_id, name}` preserves `path` as the column name; use `AS` to alias it.
+
+```gql
+-- Visualization query: return 1–3 hop paths with only structural fields and name
+MATCH path = (n:Employee)-{1,3}() LIMIT 100
+RETURN path{_id, name}
+
+-- Topology only (no stored properties)
+MATCH path = (n:Employee)-{1,3}()
+RETURN path{} LIMIT 100
+
+-- Exclude large fields while keeping all others
+MATCH path = (n:Employee)-{1,3}()
+RETURN path{-embedding, -bio} AS slimPath LIMIT 100
+
+-- Node, edge, and list projections
+MATCH path = (a:Employee)-[r:REPORTS_TO]->(b:Employee)
+RETURN a{name, dept}, r{since}, NODES(path){name} AS pathNodes
+```
+
+When a path or element is consumed exclusively via an include or empty projection (`path{_id, name}` or `path{}`), the planner pushes the required columns down so compute and lakehouse scans skip unrequested properties.
+
 ## Returning Labels
 
 The function `labels()` can be used to return the labels of nodes and edges.

@@ -16,10 +16,11 @@ ORDER BY score DESC LIMIT 10
 
 ## Discovering Algorithms
 
-List all available algorithms:
+List all available algorithms (`SHOW ALGO` is accepted as a singular alias):
 
 ```gql
 SHOW ALGOS
+SHOW ALGO
 ```
 
 Filter by category:
@@ -28,7 +29,7 @@ Filter by category:
 SHOW ALGOS CATEGORY centrality
 ```
 
-View details for a specific algorithm:
+View details for a specific algorithm (`DESCRIBE ALGOS` / `DESC ALGO` also accepted):
 
 ```gql
 DESCRIBE ALGO pagerank

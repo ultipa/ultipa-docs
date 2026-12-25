@@ -285,11 +285,13 @@ CREATE NODE Book ({name STRING, author STRING})
 -- Add edge type PURCHASED
 CREATE EDGE PURCHASED (User)-[{createdOn TIMESTAMP}]->(Book)
 
--- Skip if a node type with the same name already exists
+-- Skip if a node or edge type with the same name already exists
 CREATE NODE IF NOT EXISTS Book ({name STRING, author STRING})
+CREATE EDGE IF NOT EXISTS PURCHASED (User)-[{createdOn TIMESTAMP}]->(Book)
 
--- Replace the existing node type with the same name
+-- Replace an existing node or edge type with the same name
 CREATE OR REPLACE NODE Book ({name STRING, author STRING, isbn STRING})
+CREATE OR REPLACE EDGE PURCHASED (User)-[{createdOn TIMESTAMP, rating INT32}]->(Book)
 ```
 
 ### Adding an Endpoint Pair to an Edge Type
@@ -333,8 +335,9 @@ Drop node and edge types from the current graph:
 -- Drop node type User
 DROP NODE User
 
--- Drop edge type FOLLOWS
+-- Drop edge type FOLLOWS (supports optional TYPE, IF EXISTS, CASCADE, and ON GRAPH <g>)
 DROP EDGE FOLLOWS
+DROP EDGE TYPE IF EXISTS FOLLOWS CASCADE ON GRAPH myGraph
 
 -- Skip if the type does not exist
 DROP NODE IF EXISTS Book
@@ -343,7 +346,7 @@ DROP NODE IF EXISTS Book
 DROP NODE User CASCADE
 ```
 
-`CASCADE` removes the dependent nodes/edges and named constraints alongside the type, but does **not** drop other type definitions that depend on it — edge types referencing a node type as endpoint must be dropped explicitly first.
+`DROP NODE <Type> CASCADE` removes the type's nodes, constraints, indexes (single-property, composite, fulltext, vector), and compute property scope. For edge types referencing `<Type>` as an endpoint, `CASCADE` strips `<Type>` from each matching endpoint pair (leaving other endpoint pairs intact) and automatically drops any edge type left with no remaining endpoint pairs along with its dependents. `DROP EDGE [TYPE] [IF EXISTS] <name> [CASCADE] [ON GRAPH <g>]` provides matching lifecycle parity with `DROP NODE`.
 
 ### Renaming Node/Edge Types
 

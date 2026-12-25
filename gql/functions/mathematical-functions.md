@@ -172,10 +172,12 @@ Returns the nearest value of a given number, rounded to a specified position of 
 </table>
 
 ```gql
-RETURN round(3.1415926, 3)
+RETURN round(3.1415926, 3), round(2.5), round(-2.5)
 ```
 
-Result: 3.142
+Result: `3.142`, `3`, `-3`
+
+`round()` uses **round-half-away-from-zero** (`round(2.5)` -> `3`, `round(-2.5)` -> `-3`). By contrast, `DECIMAL` scale conversions (`cast(2.5 AS DECIMAL(10, 0))` and `to_decimal("2.5", 0)`) use **round-half-to-even** (banker's rounding, returning `2`).
 
 ## mod()
 

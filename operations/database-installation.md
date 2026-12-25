@@ -131,8 +131,10 @@ The remaining examples in this page use `ultipa-gqldb`; substitute the versioned
 | `-config` | — | YAML or JSON config file. Command-line flags override file values. Recommended for production. See <a href="#Using-a-Config-File">Using a Config File</a>. |
 | `-generate-config` | — | Write a template config to `./gqldb.example.yml` (applying any other flags as initial values) and exit. Use this to bootstrap a config file with all keys and defaults visible. |
 | `-cache-size` | auto (2% of memory, off-heap) | Minimum floor for the off-heap block cache. When unset, the block cache auto-sizes to 2% of available memory (min 302 MB, max 8 GB); setting `-cache-size` raises the floor. |
-| `-mem-limit-bytes` | `0` (auto) | Soft memory limit. `0` = auto (90% of cgroup limit when present, otherwise **75% of host RAM**, including on Windows); `-1` = disabled. |
-| `-bolt-listen` | off (`""`) | Optional Bolt protocol listen address (e.g., `:7687`; also `GQLDB_BOLT_LISTEN`). Lets Neo4j Bolt drivers (4.4 / 5.0–5.4) send GQL using existing RBAC and TLS. Do not expose on untrusted networks without `-rbac`. |
+| `-mem-limit-bytes` | `0` (auto) | Soft memory limit. `0` = auto (**80%** of cgroup v2 `memory.high` — leaving 20% headroom for SSTable page cache — or **90%** of cgroup v2 `memory.max` / cgroup v1, otherwise **75% of host RAM**, including on Windows); `-1` = disabled. |
+| `-gogc` | auto (`50` / `100`) | Go GC target percentage (`GOGC`). Precedence: `GOGC` env var > `--gogc` flag > default `50` when a memory limit is active, else Go's default `100`. Pass `--gogc=off` / `-1` only alongside an explicit `GOMEMLIMIT`. |
+| `-max-unary-rows` | `0` (`10000`) | Maximum rows returned by a single-response `Gql` unary RPC (`server.max_unary_rows`). `0` uses the default `10,000`; `GqlStream` has no row limit. |
+| `-bolt-listen` | off (`""`) | Optional Bolt protocol listen address (e.g., `:7687`; also `GQLDB_BOLT_LISTEN`). Lets Neo4j Bolt drivers (4.4 / 5.0–5.4, `bolt://` and `neo4j://` with `ROUTE {db: "system"}`) send GQL using existing RBAC, TLS, exact millisecond `tx_timeout`, `path{...}` property projection, and `SHOW SESSIONS`/`KILL SESSION` parity. Do not expose on untrusted networks without `-rbac`. |
 | `-export-dir` | off (`""`) | Required directory for `EXPORT ... TO <file>` (`database.export_dir`). File exports are refused until set; must exist and neither hold nor lie inside `-db`. |
 | `-backup-dir` | off (`""`) | Optional confinement directory (`database.backup_dir`) for `BACKUP ... TO`, `RESTORE ... FROM`, `SHOW BACKUPS FROM`, and `VERIFY BACKUP`. |
 | `-max-concurrent-queries` | `0` (auto) | Server-wide concurrent query cap (`server.max_concurrent_queries`). `0` = `2 × CPU cores` (minimum 16). |
@@ -253,7 +255,7 @@ Under a service manager, you can also use the service manager's stop command (e.
 
 ## Updating
 
-> **Upgrading from 6.2 to 6.3.3 is one-way (Data Format 4 & Backup Format v2).** Take a full database backup with your existing 6.2 binary before starting 6.3.3 read-write. Once 6.3.3 opens a database read-write, earlier builds (6.2.67–6.3.2) refuse to open it or restore 6.3.3 backups without modifying files. Review <a href="/docs/operations/release-notes" target="_blank">Release Notes</a> for the full upgrade checklist before upgrading.
+> **Upgrading from 6.3.x to 6.4 is one-way (Data Format 7 & Backup Format V5).** Take a full database backup with your existing binary before starting 6.4 read-write. On its first read-write open, 6.4 automatically converts edge stores to permanent node-numbered keys (`"data_format": 7`, saving ~31–39% disk space; ensure free space ≥ the size of each graph's `edges` and `edges_in` folders) and stamps `meta.json` so earlier builds (6.3.x and pre-6.4 builds) refuse converted databases and V5 backups cleanly without modifying any files. Native non-admin disk classification covers local Windows SSD/NVMe/HDD volumes in 6.4; on unclassified virtual or cloud volumes that default compute builds to the conservative HDD path, set `GQLDB_STORAGE_CLASS=ssd` (or `nvme`). Review <a href="/docs/operations/release-notes" target="_blank">Release Notes</a> and <a href="/docs/operations/diagnostics-and-repair" target="_blank">Diagnostics and Repair</a> before upgrading.
 
 The update procedure differs between editions:
 
@@ -284,6 +286,7 @@ Inside `-db <path>`:
 | Path | Contents |
 | -- | -- |
 | `graphs/<name>/` | Per-graph LSM storage, WAL, property indexes |
+| `tasks/` | Per-database task ledger for `SHOW TASKS` (survives restarts ~1 hour or until `DELETE TASK`) |
 | `backups/` | Default location for `db.backup()` output (configurable per call) |
 | `license/` | Cached license artifacts |
 | `meta/` | Cluster metadata, RBAC store, ontology prefix table |

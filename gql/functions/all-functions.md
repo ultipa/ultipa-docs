@@ -222,6 +222,7 @@ SHOW FUNCTIONS FORMAT OPENAI
 | <a href="/docs/gql/type-conversion-functions#cast">cast()</a> | Converts a value to the specified type. |
 | <a href="/docs/gql/type-conversion-functions#to_integer">to_integer()</a> | Converts a value to an integer. |
 | <a href="/docs/gql/type-conversion-functions#to_float">to_float()</a> | Converts a value to a float. |
+| <a href="/docs/gql/type-conversion-functions#to_decimal">to_decimal()</a> | Converts a numeric or string value to an exact decimal. |
 | <a href="/docs/gql/type-conversion-functions#to_string">to_string()</a> | Converts a value to a string. |
 | <a href="/docs/gql/type-conversion-functions#to_boolean">to_boolean()</a> | Converts a value to a boolean. |
 | <a href="/docs/gql/type-conversion-functions#to_list">to_list()</a> | Converts a value to a list. |

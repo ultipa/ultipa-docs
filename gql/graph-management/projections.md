@@ -151,3 +151,5 @@ CALL {
   RETURN count(*) AS nodeCount
 } ON social_graph
 ```
+
+When `CALL ... ON <projection>` runs immediately after a background rebuild (such as `SET COMPUTE REBUILD`, `ALTER GRAPH ... RENAME TO`, or a `RESTORE`), it waits/reports if the projection is still building rather than failing as unloaded, and transparently re-runs if a concurrent node renumbering occurs.

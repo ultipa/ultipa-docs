@@ -8,7 +8,7 @@ This page is a roadmap to the rest of the section. Each construct has its own pa
 
 | Category | Constructs |
 |---|---|
-| <a href="/docs/stored-procedures/data-operations">Data Operations</a> | `LET`, temp property assignment, `MATCH`, `INSERT`, `SET`, `DELETE`, `RETURN`, `PRINT`, `FLUSH`, `BATCH_INSERT_NODES`, `BATCH_INSERT_EDGES` |
+| <a href="/docs/stored-procedures/data-operations">Data Operations</a> | `LET`, temp property assignment, `MATCH`, `INSERT`, `SET`, `DELETE`, `MERGE`, `UNWIND`, `GROUP BY`, `UNION` / `UNION ALL` / `UNION DISTINCT`, `RETURN`, `PRINT`, `FLUSH`, `BATCH_INSERT_NODES`, `BATCH_INSERT_EDGES` |
 | <a href="/docs/stored-procedures/control-flow">Control Flow</a> | `IF` / `ELSE IF` / `ELSE`, `FOR`, `WHILE`, `BREAK`, `CONTINUE`, `TRY` / `CATCH`, `THROW`, `ATOMIC { ... }` |
 | <a href="/docs/stored-procedures/iterators-and-traversal">Iterators and Traversal</a> | `SCAN`, `EDGES`, `NEIGHBORS`, `RANGE`, `FOR ... IN MATCH` |
 | <a href="/docs/stored-procedures/parallel-execution">Parallel Execution</a> | `PARALLEL FOR`, slice properties, parallel reductions |
@@ -40,9 +40,11 @@ Procedure parameters declared in the signature are read inside the body with the
 
 The body is a sequence of statements. Inline subqueries are not supported — every clause is its own statement. Function calls (e.g., `INIT_SLICE_PROP('rank', 0.0)`) can appear as standalone statements when their side effect is the point.
 
-### Returning Rows
+### Returning Rows & Body Atomicity
 
-A non-VOID procedure must execute at least one `RETURN <expr1>, <expr2>, ...` statement to emit a row. `RETURN` inside a loop streams one row per iteration. A bare `RETURN` (no values) exits the procedure immediately — equivalent to an early exit in any procedural language.
+A non-VOID procedure must execute at least one `RETURN <expr1>, <expr2>, ...` statement (optionally with `GROUP BY`, `ORDER BY`, `LIMIT`, `OFFSET`, `UNWIND`, or `UNION` / `UNION ALL`) to emit rows. `RETURN` inside a loop streams one row per iteration. A bare `RETURN` (no values) exits the procedure immediately — equivalent to an early exit in any procedural language.
+
+Outside an explicit transaction, each individual write statement in a procedure body runs in its own implicit transaction (so a multi-element `INSERT` or `INSERT`/`MERGE` with `SET`/`REMOVE` rolls back atomically on failure, while earlier completed statements stay committed unless grouped in an `ATOMIC { ... }` block).
 
 ### Compute Engine Dependency
 

@@ -357,10 +357,11 @@ Computes cosine similarity between two vectors. Returns a value between -1 and 1
 </table>
 
 ```gql
-RETURN ai.cosine(ai.vector([1.0, 0.0, 0.0]), ai.vector([1.0, 1.0, 0.0]))
+RETURN ai.cosine(ai.vector([1.0, 0.0, 0.0]), ai.vector([1.0, 1.0, 0.0])),
+       ai.cosine(ai.vector([0.0, 0.0]), ai.vector([1.0, 1.0]))
 ```
 
-Result: 0.7071067690849304
+Result: `0.7071067690849304`, `NaN` (when either vector has zero magnitude, `0/0` is undefined and returns `NaN` rather than `0.0`)
 
 ### ai.euclidean()
 

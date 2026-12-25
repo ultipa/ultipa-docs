@@ -89,7 +89,9 @@ INSERT (userA:user {_id: "userA"}), (userB:user {_id: "userB"}),
 | `degreeCutoff` | `INT` | `0` | Minimum degree to include a node (0 = no cutoff). |
 | `order` | `STRING` | / | Sorts results by `similarity`: `asc` or `desc`. |
 | `limit` | `INT` | `-1` | Maximum total results returned (-1 = all). |
-| `top_limit` | `INT` | `-1` | Maximum results per source node in selection mode (-1 = all). |
+| `top_limit` | `INT` | `-1` | Maximum results per source node in selection mode (-1 = all; alias: `topK`). |
+
+Unbounded all-pairs calls (no `ids`/`ids2`, `limit`, or `top_limit`/`topK`) fail fast if the candidate output would exceed **1,000,000** rows in `run` or `stream` mode (`stats` and `write` are not capped).
 
 Supports three computation modes:
 

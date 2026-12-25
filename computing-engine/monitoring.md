@@ -27,8 +27,10 @@ The basic form returns a compact `(property, value)` row set. Append `ALL` to ad
 | `graph` | string | Graph name. Always present. |
 | `enabled` | boolean | Whether compute is enabled. Always present. |
 | `syncMode` | string | `SYNC` or `ASYNC`. Always present. |
-| `autoLoad` | boolean | Whether this graph's topology auto-rebuilds at database open (set via `ALTER GRAPH ... SET COMPUTE AUTOLOAD ON/OFF`). Persisted per graph; the `GQLDB_COMPUTE_AUTOLOAD` environment variable force-overrides it globally. Always present. |
+| `autoLoad` | boolean | Whether this graph's topology auto-rebuilds at database open (`AUTOLOAD ON/OFF`, or implicitly `true` from 6.4 when `SET COMPUTE ENABLED` turned compute on; overridden process-wide by `GQLDB_COMPUTE_AUTOLOAD`). Always present. |
 | `available` | boolean | `true` once the topology snapshot is ready for queries. Poll this to detect build completion. Always present. |
+| `fulltextReady` | boolean | `true` once all full-text indexes on the graph are loaded and searchable. |
+| `fulltextLoading` | string | Lists any full-text indexes still loading or building along with their progress when `fulltextReady` is `false`. |
 | `nodeCount` | integer | Nodes currently in the cache. During a build, falls back to the in-flight build's estimate when the snapshot is not yet published. Always present (`0` if neither is available). |
 | `edgeCount` | integer | Edges currently in the cache. Same fallback rule as `nodeCount`. |
 | `topologyMemory` | string | Formatted bytes used by the topology cache. Always present. |
@@ -132,7 +134,7 @@ For a graph that has never been touched with any `SET COMPUTE` statement, only `
 
 ## SHOW COMPUTE GRAPHS
 
-Tabular listing of all graphs in the database with compute enabled. Disabled graphs are omitted.
+Tabular listing of all graphs in the database with compute enabled that the caller has permission to inspect. Disabled or unauthorized graphs are omitted.
 
 ```gql
 SHOW COMPUTE GRAPHS

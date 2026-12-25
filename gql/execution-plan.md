@@ -187,6 +187,12 @@ Optimizer Trace:
   Plan     TopNOptimization        No       No ORDER BY + LIMIT
 ```
 
+Key planner and optimizer operators introduced or extended in recent releases include:
+
+- `EDGE_BY_ID_LOOKUP`: resolves edge `_id` point and list lookups directly via the `EDGE_ID` index (`~0.005 ms` vs full edge scans) for both literals and query parameters (`WHERE id(e) = $id`, `e._id = $id`, `{_id: $id}`, and `e._id IN $ids`).
+- **Path/element property pushdown:** when paths or elements are returned via include or empty projection (`path{_id, name}`, `path{}`), the planner prunes unrequested property columns during compute and lakehouse materialization.
+- **Unbounded quantified walk pruning:** narrow walk pruning extends to unbounded quantified edge patterns (`*`, `+`, `{m,}`) with path-mode-aware cycle bounds (`TRAIL`, `ACYCLIC`, `SIMPLE`, `WALK`).
+
 ## PROFILE
 
 Runs the query and returns a profiling table that breaks down execution into phases, showing time and memory usage for each.

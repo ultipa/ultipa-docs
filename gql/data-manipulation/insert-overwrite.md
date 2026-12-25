@@ -13,7 +13,7 @@ When the data already exists, `INSERT OVERWRITE` performs a wholesale **replace*
 | Label (edge) | The supplied label **replaces** the existing one. |
 | Edge Endpoints | Can **move** an edge to different endpoints. |
 
-Use `INSERT OVERWRITE` when the input is the complete authoritative state for that `_id`. To merge new fields into an existing entity (preserving anything not in the write), use <a target="_blank" href="/docs/gql/upsert">`UPSERT`</a> instead.
+Use `INSERT OVERWRITE` when the input is the complete authoritative state for that `_id`. To merge new fields into an existing entity (preserving anything not in the write), use <a target="_blank" href="/docs/gql/upsert">`UPSERT`</a> instead. Creating new entities requires `INSERT` on the label; replacing an existing stored `_id` also requires `UPDATE` on the label.
 
 ## Overwriting Nodes
 

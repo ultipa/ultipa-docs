@@ -13,7 +13,7 @@ When the data already exists, `UPSERT` performs a per-entity **merge**:
 | Label (edges) | The supplied label **replaces** the existing one. |
 | Edge Endpoints | Can **move** an edge to different endpoints. |
 
-`UPSERT` is useful in import or sync workflows where the same script may be re-run: existing rows get refreshed properties without manual existence checks, and unaffected fields stay intact. To wholesale-replace an entity (and remove unlisted properties or labels), use <a target="_blank" href="/docs/gql/insert-overwrite">`INSERT OVERWRITE`</a> instead.
+`UPSERT` is useful in import or sync workflows where the same script may be re-run: existing rows get refreshed properties without manual existence checks, and unaffected fields stay intact. To wholesale-replace an entity (and remove unlisted properties or labels), use <a target="_blank" href="/docs/gql/insert-overwrite">`INSERT OVERWRITE`</a> instead. Creating new entities requires `INSERT` on the label; updating an existing stored `_id` also requires `UPDATE` on the label.
 
 ## Upserting Nodes
 

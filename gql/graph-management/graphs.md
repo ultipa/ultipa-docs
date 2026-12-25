@@ -121,8 +121,10 @@ After conversion, the graph has no node/edge types defined. You must add node an
 Rename `myGraph` to `newGraph`:
 
 ```gql
-ALTER GRAPH myGraph RENAME TO newGraph
+ALTER GRAPH myGraph RENAME TO newName
 ```
+
+Renaming moves the graph's access rules (`GRANT` and `DENY` on the graph, its node/edge types, and properties), updates sessions whose current graph was `myGraph`, and rebuilds its projections for `newGraph` in the background. If access rules cannot be migrated, the rename aborts with an error. (A graph created later under the old name starts with none of those rules.)
 
 ## Commenting Graphs
 
@@ -150,8 +152,9 @@ The truncating operation deletes all nodes, edges, and index data from the graph
 You may truncate the entire graph, all nodes or edges, or nodes or edges with a specific label (open graph) or type (closed graph). **Note that truncating nodes will also remove any edges connected to them.**
 
 ```gql
--- Truncate the entire graph
+-- Truncate the entire graph (or skip if missing with IF EXISTS)
 TRUNCATE GRAPH myGraph
+TRUNCATE GRAPH IF EXISTS myGraph
 
 -- Truncate all nodes in the current graph
 TRUNCATE NODE *

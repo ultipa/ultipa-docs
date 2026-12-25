@@ -85,7 +85,8 @@ INSERT (A:account {_id: "A"}), (B:account {_id: "B"}),
 | `damping` | `FLOAT` | `0.85` | Damping factor (0, 1). |
 | `maxIterations` | `INT` | `20` | Maximum number of iterations. |
 | `tolerance` | `FLOAT` | `0.0001` | Convergence tolerance. The algorithm terminates when score changes between iterations are less than this value. |
-| `weight` | `STRING` or `LIST` | / | Numeric edge property for weighted rank distribution. |
+| `weight` | `STRING` or `LIST` | / | Numeric edge property for weighted rank distribution (alias: `edge_weight_property`). |
+| `sourceNodes` | `LIST` | `[]` | Seed node `_id`s for Personalized PageRank (aliases: `source_nodes`, `seeds`; empty = uniform PageRank). |
 | `limit` | `INT` | `-1` | Limits the number of results returned (-1 = all). |
 | `order` | `STRING` | / | Sorts the results by `score`: `asc` or `desc`. |
 
@@ -126,6 +127,16 @@ Result:
 | M | 0.029865611293977218 |
 | D | 0.02133474953413819 |
 | K | 0.02133474953413819 |
+
+Personalized PageRank biased toward specific seed nodes:
+
+```gql
+CALL algo.pagerank({
+  sourceNodes: ["A", "C"],
+  limit: 5,
+  order: "desc"
+}) YIELD nodeId, score
+```
 
 ## Stream Mode
 

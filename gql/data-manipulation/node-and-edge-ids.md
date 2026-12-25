@@ -89,7 +89,7 @@ When edge `_id` is disabled, providing `_id` in an `INSERT` on an edge is reject
 
 ### Matching by Edge _id
 
-Matching an edge by `_id`, whether via `WHERE e._id = 'X'` or the inline form `[e {_id: 'X'}]`, requires edge `_id` to be enabled on the graph. When edge `_id` is disabled, `_id`-based edge lookups are blocked.
+Matching an edge by `_id` — via `WHERE e._id = 'X'`, `id(e) = 'X'`, `[e {_id: 'X'}]`, `e._id IN [...]`, or parameterized forms (`e._id = $id`, `id(e) = $id`, `{_id: $id}`, `e._id IN $ids`) — requires edge `_id` to be enabled on the graph and routes directly through `EDGE_BY_ID_LOOKUP` (`~0.005 ms`). When edge `_id` is disabled, `_id`-based edge lookups are blocked.
 
 ```gql
 -- Edge _id lookup (requires edge _id enabled)
@@ -125,7 +125,7 @@ That's why nodes don't have an edge-`_id`-style switch: their `_id` lookup costs
 
 Although enabled by default, you may want to disable edge `_id` to skip its overhead in workloads that never need to address an edge by `_id`:
 
-- **Memory.** Each enabled edge keeps a ~50-byte entry in the in-memory edge `_id` cache. At scale this is significant: 100M edges ≈ 5 GB, 1B edges ≈ 50 GB.
+- **Memory.** Each enabled edge keeps a ~32-byte (numbered graphs; ~43 bytes unnumbered) entry in the 256-shard byte-packed edge `_id` cache (<4 KB empty cache footprint, 42%–61% smaller than earlier releases). At scale this is still a real footprint: 100M edges ≈ 3.2 GB, 1B edges ≈ 32 GB.
 - **Storage.** A hidden `_id` property index is maintained on disk while edge `_id` is enabled. Disabling drops the index entirely.
 - **Write throughput.** Every edge insert / overwrite must generate (or accept) a UUID, perform a uniqueness check in the cache, and update the hidden index. Bulk-load and ETL pipelines are measurably faster with edge `_id` off.
 - **Workload doesn't need it.** Pure topology workloads — graph algorithms (PageRank, centrality, community detection), k-hop traversal, recommendation engines — walk the graph through endpoints and labels and never address individual edges by `_id`.

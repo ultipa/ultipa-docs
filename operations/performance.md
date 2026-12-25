@@ -39,9 +39,9 @@ Rule of thumb: if a query runs `CALL algo.*`, it needs the compute engine. If it
 
 ## Edge ID
 
-Edge `_id` is a per-graph toggle that controls whether edges carry a fast `_id` lookup path. When enabled (the default), each edge gets a UUID-style `_id`, backed by a hidden on-disk index and an in-memory cache; you can match an edge by `_id` in O(1) and assign custom `_id` values at insertion. When disabled, the index and cache go away, edges fall back to system-assigned `e:<N>` identifiers, and `_id`-based edge lookups are rejected.
+Edge `_id` is a per-graph toggle that controls whether edges carry a fast `_id` lookup path. When enabled (the default), each edge gets a UUID-style `_id`, backed by a hidden on-disk index and a 256-shard byte-packed in-memory cache (~32–43 bytes per edge, 42%–61% smaller than earlier releases, starting at <4 KB on empty graphs); you can match an edge by `_id` in O(1) — including parameterized `e._id = $id`, `id(e) = $id`, `{_id: $id}`, and `e._id IN $ids` (`EDGE_BY_ID_LOOKUP`) — and assign custom `_id` values at insertion. When disabled, the index and cache go away, edges fall back to system-assigned `e:<N>` identifiers, and `_id`-based edge lookups are rejected.
 
-The lookup is real overhead: roughly **50 bytes per edge** in the in-memory cache (≈5 GB for 100M edges, ≈50 GB for 1B), plus the hidden index on disk and a uniqueness check on every write. Turn it off when the workload never addresses edges by `_id` — typically pure-topology workloads (graph algorithms, k-hop traversal, recommendation engines) and bulk ETL pipelines where insert throughput matters more than per-edge addressability. Nodes don't have an equivalent switch because node `_id` lookup is free (nodes are stored by their `_id` directly).
+The lookup still carries memory overhead (~32 bytes per edge on numbered graphs for the in-memory table plus the hidden index on disk and a uniqueness check on every write). Turn it off when the workload never addresses edges by `_id` — typically pure-topology workloads (graph algorithms, k-hop traversal, recommendation engines) and bulk ETL pipelines where insert throughput matters more than per-edge addressability. Nodes don't have an equivalent switch because node `_id` lookup is free (nodes are stored by their `_id` directly).
 
 Toggling on a populated graph runs a background converter that walks every edge; inspect progress with `SHOW EDGE_ID STATUS`. See <a href="/docs/gql/node-and-edge-ids" target="_blank">Node and Edge IDs</a> for the syntax, toggle states, and what happens to existing `_id` values after a transition.
 
@@ -52,7 +52,9 @@ The right memory settings depend on graph size and access pattern. The flags bel
 | Flag | What it controls | When to tune |
 | -- | -- | -- |
 | `-cache-size` | In-memory read cache (4 KB pages). Default `10000` ≈ 40 MB. | Raise for read-heavy workloads on graphs that don't fit in OS page cache. Lower on small instances to free RAM for other consumers. |
-| `-mem-limit-bytes` | Soft memory ceiling for the process. `0` = auto from cgroup, `-1` = disabled. | Set explicitly when running alongside other heavy processes on the same host. |
+| `-mem-limit-bytes` | Soft memory ceiling for the process. `0` = auto (80% of cgroup v2 `memory.high`, 90% of hard cgroup limits, else 75% of host RAM), `-1` = disabled. | Set explicitly when running alongside other heavy processes on the same host. |
+| `-gogc` | Go GC target percentage (defaults to `50` when a memory limit is active, else `100`). | Keeps transient heap bursts bounded alongside `-mem-limit-bytes`. |
+| `-max-unary-rows` | Maximum rows returned by unary `Gql` (`0` = `10,000`). | Raise for clients without streaming; official drivers auto-fallback to `GqlStream`. |
 | `-max-msg-size` | Per-message gRPC limit (both directions). | Raise if large `INSERT` payloads or large `RETURN` result sets fail with `ResourceExhausted`. |
 
 ## Durability vs Write Throughput

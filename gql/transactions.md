@@ -15,6 +15,8 @@ Transactions group multiple read/write operations into a single atomic unit. Eit
 
 > **Without an explicit transaction**, each statement runs in a transaction of its own. `INSERT`, `SET`, `REMOVE`, `DELETE` and `MERGE` are atomic on their own: if any element fails, the statement is rolled back as a whole and nothing is applied, and the outcome does not depend on the order the elements were matched in. Use an explicit transaction when you need to group **several** statements atomically, require rollback capability, or need snapshot isolation.
 >
+> In an auto-commit `CALL` of a named stored procedure, each individual write statement inside the body likewise runs in its own implicit transaction (so a single multi-element `INSERT` or combined `INSERT`/`MERGE` + `SET`/`REMOVE` rolls back atomically on failure), while earlier committed statements remain persisted unless grouped inside an `ATOMIC` block. See [Stored Procedures → Procedure Body Language](/docs/stored-procedures/procedure-body-language).
+>
 > Three things stay outside it. `UPSERT` and `INSERT OVERWRITE` are excluded, because relocating an edge's endpoints works only outside a transaction; so are requests that switch graphs (`USE g INSERT ...`), since a graph cannot be switched inside a transaction; and bulk-import sessions are a separate path, unaffected. A request joining segments with `NEXT` is covered.
 >
 > An auto-commit statement never reports a write conflict. Conflict detection is a property of transactions you open yourself, where you have something to retry with; an auto-commit statement waits for a contended key instead.

@@ -309,6 +309,8 @@ RETURN avg(n.score)
 
 Result: 7.333333333333333
 
+When averaging integers only, `avg()` computes from the exact integer total and returns the nearest `DOUBLE` (`FLOAT`), avoiding intermediate floating-point rounding drift above 2^53.
+
 ## sum()
 
 Computes the sum of a set of numeric values.
@@ -349,6 +351,8 @@ RETURN sum(n.score)
 ```
 
 Result: 22
+
+When summing integers only, `sum()` tracks the total exactly in 128-bit precision regardless of evaluation order (across storage scans, indexes, or the compute engine): if the total fits in a signed 64-bit integer (`INT64`), it returns an exact integer; if it exceeds the 64-bit range, it returns the nearest `FLOAT` (`DOUBLE`). Any `FLOAT` value in the input yields a `FLOAT` sum.
 
 ## percentile_cont()
 

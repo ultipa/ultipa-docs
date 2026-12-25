@@ -185,6 +185,19 @@ AS {
 }
 ```
 
+### UNWIND, GROUP BY, and UNION
+
+Procedure bodies also support standard `UNWIND`, `GROUP BY`, `UNION`, `UNION ALL`, and `UNION DISTINCT` clauses:
+
+```gql
+CREATE PROCEDURE summarize_tags(items: LIST<ANY>)
+RETURNS (tag: STRING, cnt: INTEGER)
+AS {
+    UNWIND $items AS item
+    RETURN item AS tag, count(*) AS cnt GROUP BY tag ORDER BY cnt DESC
+}
+```
+
 ## PRINT
 
 Write a diagnostic message to the **GQLDB server's log** (its standard error stream). `PRINT` output is **not** returned to the caller — drivers and CLI clients receive only the rows produced by `RETURN`. To see `PRINT` output, look at the server's terminal, log file, or `journalctl` / `docker logs` depending on how the server was started.

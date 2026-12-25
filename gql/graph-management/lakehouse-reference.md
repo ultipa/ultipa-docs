@@ -392,7 +392,7 @@ For broader compute sizing and status fields, see <a href="/docs/computing-engin
 
 Lake graphs take no license graph slot, and their rows do not count toward licensed node or edge limits. Native graphs in the same database remain subject to the normal limits. Resource usage and the edition's terms still apply; quota exclusion does not grant additional deployment rights.
 
-**Upgrade & rollback compatibility:** once GQLDB **6.3.3** opens a database read-write, it upgrades `meta.json` to **Data Format 4** (and backups to format v2), which all earlier builds refuse without modifying files — take a full backup with your earlier binary before upgrading (see <a href="/docs/operations/release-notes" target="_blank">Release Notes</a>). Never roll a database containing lake declarations back below 6.2.143. Preserve database backups and external mapping/data files before changing versions.
+**Upgrade & rollback compatibility:** once GQLDB **6.4** opens a database read-write, it upgrades `meta.json` to **Data Format 7** and backups to format **5** (after 6.3.3 introduced Data Format 4 / Backup format 2), which earlier builds refuse without modifying files — take a full backup with your earlier binary before upgrading (see <a href="/docs/operations/release-notes" target="_blank">Release Notes</a>). Never roll a database containing lake declarations back below 6.2.143. Preserve database backups and external mapping/data files before changing versions.
 
 ## Troubleshooting
 

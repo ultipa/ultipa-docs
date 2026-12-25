@@ -106,6 +106,20 @@ Rebuilds the **node label index** (from node records) and the **edge reverse-adj
 RETURN db.repair_label_index()
 ```
 
+### Upgrading to 6.4.0: the one-way node-numbered edge conversion
+
+GQLDB **6.4.0** stores edges in a more compact form (`data_format` **7**): each edge identifies its two end nodes by a permanent node number instead of a hashed key. A database written by an earlier release converts automatically on the first read-write open:
+
+- **First read-write open:** converts each graph before serving it and logs `[Numbering] graph "<name>" converted to node numbers in <time>`. Queries begin once conversion finishes; later opens remain fast.
+- **Measured savings & conversion times:** reduces database footprint by **31%–39%** (verified **−32.23%** on SNB SF10 vs `6.3.9`, `31.47 GiB → 21.33 GiB` in ~6m10s open+convert on 181M edges; LiveJournal 69M edges in ~52 s; Twitter 1.47B edges on HDD in ~13 minutes).
+- **Disk space:** while converting, new edge data is written beside the old. Keep free disk space of at least the combined size of each graph's `edges` and `edges_in` folders until the open completes.
+- **Interrupted conversions & read-only opens:** if interrupted mid-conversion (crash, power loss, full disk), no data is lost—before the directory switch the next open restarts cleanly; if stopped during the switch, a read-only open refuses the graph until a read-write open finishes it. A read-only open never triggers conversion.
+- **No downgrade:** once opened read-write on 6.4, `meta.json` stamps `"data_format": 7` and every 6.3.x release (as well as pre-conversion 6.4 builds) refuses to open the database or restore its V5 backups without modifying any files. Always take a full backup with your prior release before upgrading.
+
+### Going Back to an Earlier Release
+
+To roll back after 6.4 has opened a database read-write, restore a backup taken with the earlier release before upgrading. Do **not** edit `meta.json` by hand—the SSTable files and edge layouts are already rewritten in format 7.
+
 ### Pre-6.2.142 Key-Order Check (`ultipa-gqldb-keyorder-check`)
 
 Databases with SSTable files written prior to 6.2.142 may contain out-of-order keys. Run the standalone read-only `ultipa-gqldb-keyorder-check` utility (supports `-json`, exit codes `0` clean / `1` affected / `2` incomplete) alongside a live server before upgrading to estimate first-open repair time. On first read-write open, GQLDB proves key order on unstamped files and rewrites any out-of-order SSTables before serving (read-only opens refuse disordered stores until opened read-write once).

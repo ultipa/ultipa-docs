@@ -50,10 +50,12 @@ User names are unquoted identifiers, they must start with a letter or underscore
 CREATE USER alice PASSWORD 'secure_password_123'
 ```
 
-The optional `WITH` keyword is also accepted:
+The optional `WITH` keyword, `IF NOT EXISTS`, and `CREATE OR REPLACE USER` are also accepted:
 
 ```gql
 CREATE USER alice WITH PASSWORD 'secure_password_123'
+CREATE USER IF NOT EXISTS alice WITH PASSWORD 'secure_password_123'
+CREATE OR REPLACE USER alice WITH PASSWORD 'secure_password_123'
 ```
 
 ## Changing User Password

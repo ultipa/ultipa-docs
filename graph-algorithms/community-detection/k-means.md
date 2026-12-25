@@ -62,6 +62,8 @@ INSERT (:default {_id: "A", f1: 6.2, f2: 49, f3: 361}),
 | `limit` | `INT` | `-1` | Limits the number of results returned (-1 = all). |
 | `order` | `STRING` | / | Sorts the results by `cluster`: `asc` or `desc`. |
 
+`propertyKeys` is required; omitting it returns an explicit error rather than an empty result set.
+
 ## Run Mode
 
 **Returns:**

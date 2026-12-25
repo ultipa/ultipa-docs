@@ -348,9 +348,10 @@ The following are **not** in the backup:
 | -- | -- |
 | `BACKUP GRAPH`, `BACKUP DATABASE`, `db.backup()`, `DROP BACKUP`, `SHOW BACKUPS FROM "<dir>"` | `BACKUP` (`OpBackup`) |
 | `RESTORE GRAPH`, `RESTORE DATABASE`, `db.restore()` | `RESTORE` (`OpRestore`) |
-| `SHOW BACKUPS` (catalog), `SHOW BACKUP`, `VERIFY BACKUP`, `db.backups()` | `SHOW_SCHEMA` (`OpShowSchema`) |
+| `DB.BACKUP(path, opts?)`, `DB.RESTORE(path, opts?)`, `DB.BACKUPS(dirPath)` | Same `BACKUP` / `RESTORE` rights as statements; also respect `-backup-dir` confinement (`base` option included). |
+| `SHOW BACKUPS` (catalog), `SHOW BACKUP`, `VERIFY BACKUP` | `SHOW_SCHEMA` (`OpShowSchema`) for catalog `SHOW BACKUPS`; `BACKUP` (`OpBackup`) for `SHOW BACKUPS FROM` and `VERIFY BACKUP`. |
 
-To confine all backup, restore, `SHOW BACKUPS FROM`, and `VERIFY BACKUP` paths to a single server directory, start the server with `-backup-dir <dir>` (config `database.backup_dir`). With `-backup-dir` set, paths may be relative to it or absolute inside it; `..`, URLs, and symlinks escaping it are refused.
+To confine all backup, restore, `SHOW BACKUPS FROM`, `VERIFY BACKUP`, and `db.backup()` / `db.restore()` / `db.backups()` paths to a single server directory, start the server with `-backup-dir <dir>` (config `database.backup_dir`). With `-backup-dir` set, paths (including `base` for incremental backups and archive chains) may be relative to it or absolute inside it; `..`, URLs, and symlinks escaping it are refused.
 
 Grant via RBAC; see <a href="/docs/rbac" target="_blank">Access Control</a> for role wiring.
 
@@ -371,7 +372,26 @@ Internal format details:
 | **First entry** | `backup_meta.json` — backup format version, GQLDB version, type (`full`/`incremental`), scope (`graph`/`database`), graph name, WAL sequence, node/edge counts, optional `base_backup` path for incrementals. |
 | **Body** | The SST files and metadata sidecars for the source graph. |
 
-GQLDB **6.3.3** writes backup metadata format **`"version": 2`** (carrying Data Format 4 SSTables). GQLDB 6.3.3 restores both v2 backups and legacy `"1.0"` backups from earlier releases, while builds prior to 6.3.3 refuse v2 backups cleanly without modifying any data. Take a backup with your earlier binary before upgrading to 6.3.3 if you need a rollback path; see <a href="/docs/operations/release-notes" target="_blank">Release Notes</a>.
+GQLDB **6.4** writes backup metadata format **`"version": 5`** (carrying Data Format 7 node-numbered edge tables; internal backup format 4 was used by pre-node-number 6.4 test builds, and format 3 by 6.3.9). GQLDB 6.4 restores all prior backup formats (`"1.0"`, `2`, `3`, `4`, and `5`), while earlier builds (6.3.x and pre-conversion 6.4 builds) refuse format-5 backups cleanly without modifying any data. Take a backup with your earlier binary before upgrading to 6.4 if you need a rollback path; see <a href="/docs/operations/release-notes" target="_blank">Release Notes</a>.
+
+### Cancellation (`KILL` / Timeout / Client Deadline)
+
+`KILL`, the statement's time limit, or a cancelled client deadline stops a running `BACKUP` or `RESTORE`:
+
+- **`BACKUP GRAPH`** stops while writing the archive and removes any partial output, leaving no archive under the target name (an earlier archive of that name is preserved).
+- **`BACKUP DATABASE`** stops between or inside graphs, removes graph archives already written for that run, and writes no database manifest.
+- **`RESTORE GRAPH`** stops at any point before switching the graph to the restored copy and removes extracted files (incremental restores can stop until their base is in place, after which they finish applying to avoid leaving the graph older than the backup).
+- **`RESTORE DATABASE`** stops only before changing the database; once it drops or restores the first graph it runs to completion so the database is never left partially restored.
+
+### Upgrading Graphs Restored Before 6.4 Under Concurrent Writes
+
+Prior to 6.4, taking a hot backup while edges were concurrently written could record the next internal edge number slightly before those writes finished; restoring such a backup allowed subsequent new edges to collide on internal `_uuid` numbers. GQLDB 6.4 fixes backup counter capture and automatically scans older backups at restore time to start above the highest restored edge number. To check an existing graph that was restored with an earlier release during concurrent writes:
+
+```gql
+MATCH ()-[e]->() RETURN e._uuid AS number, count(e) AS edges ORDER BY edges DESC LIMIT 1
+```
+
+If `edges > 1`, contact support before deleting or updating those edges by `_uuid`.
 
 ## Operational Patterns
 

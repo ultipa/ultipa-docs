@@ -10,7 +10,7 @@ Most algorithms can run with or without the computing engine enabled. For large 
 ALTER GRAPH myGraph SET COMPUTE ENABLED
 ```
 
-With the compute engine enabled, algorithms use an in-memory topology for O(1) neighbor lookups. Without it, algorithms fall back to a storage-based path which is much slower on large graphs.
+With the compute engine enabled, algorithms use an in-memory topology for O(1) neighbor lookups. Without it, algorithms fall back to a storage-based path which is much slower on large graphs. If compute is enabled on a graph (`SET COMPUTE ENABLED`) but its topology is not currently loaded (e.g., due to `AUTOLOAD OFF`, memory budget, or a failed build), calling an algorithm falls back to storage and emits a warning explaining the reason and suggesting `SET COMPUTE REBUILD`.
 
 <a target="_blank" href="/docs/computing-engine">Learn more about computing engine →</a>
 
@@ -80,6 +80,10 @@ CALL algo.<name>({
   ...
 }) YIELD <column1>, <column2>, ...
 ```
+
+Use `YIELD *` to pass through all output columns returned by the algorithm unchanged.
+
+**Cancellation:** all built-in algorithms check for query cancellation (`KILL QUERY` or query deadline) and stop within ~1 second across both compute and storage paths, freeing their query slot. `algo.*.write` tasks check for stop requests between write-back batches (~1,000 nodes per batch), stopping before the next batch with status `cancelled` and `nodes_written` set to the partial count already written.
 
 ### Stream Mode
 

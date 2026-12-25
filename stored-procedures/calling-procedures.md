@@ -9,9 +9,14 @@ The `YIELD` clause names the columns produced by a procedure, and optionally ren
 ```gql
 CALL greet('World') YIELD greeting
 
+-- Yield all output columns unchanged
+CALL greet('World') YIELD *
+
 -- Rename a yielded column with AS
 CALL greet('World') YIELD greeting AS msg
 ```
+
+`YIELD *` is also supported in `NEXT YIELD *` and standalone `YIELD *` statements.
 
 ## Call without YIELD
 

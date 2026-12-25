@@ -34,4 +34,4 @@ COMPACT GRAPH myGraph
 COMPACT myGraph
 ```
 
-Compaction runs in the background; the statement returns when the work has been scheduled.
+Both bare `COMPACT` and `COMPACT GRAPH <name>` compact the four graph stores (nodes, edges, incoming edges, and labels) of **only that graph** (or the current graph), leaving all other graphs untouched. Whole-database compaction is reserved for administrators (`Admin.Compact` / embedded `DB.Compact()`). By default compaction runs synchronously and can be stopped with `KILL` or a query timeout; append `ASYNC` to run as a background task (`SHOW TASKS`). If an SSTable contains a damaged block, compaction continues compacting the graph's healthy stores before returning an error naming each unreadable file.

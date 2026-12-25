@@ -707,10 +707,13 @@ Returns a string where all occurrences of a specified substring are replaced wit
 </table>
 
 ```gql
-RETURN replace("hello world", "world", "graph") AS result
+RETURN replace("hello world", "world", "graph") AS result,
+       replace("aaa", "", "x") AS emptyFind
 ```
 
-Result: "hello graph"
+Result: `"hello graph"`, `"xaxaxax"`
+
+When `<find>` is the empty string (`""`), `replace()` inserts `<replace>` before the first character, between every pair of characters, and after the last character.
 
 ## split()
 

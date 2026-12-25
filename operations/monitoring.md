@@ -11,7 +11,7 @@ GQLDB exposes a layered monitoring surface: logs for events, Prometheus-style me
 | <a href="#Health-Checks">**Health check**</a> | gRPC `HealthService.Check` (extended with HA fields in HA mode). | Liveness / readiness for load balancers, k8s probes, oncall paging. |
 | <a href="/docs/operations/database-info" target="_blank">**Database Info**</a> | Functions `db.version()`, `db.license()`, `db.plugins()`, `db.stats()`, `db.overview()`, etc. | Synchronous state probes from dashboards or pre-flight checks. |
 | <a href="/docs/operations/clustering#Inspecting-Cluster-State" target="_blank">**HA telemetry**</a> | `SHOW HA STATUS`, `SHOW HA LOG TAIL`, `SHOW HA SNAPSHOTS`, plus `HAService.GetStatus` / `GetReplicationLag` gRPCs. | Cluster topology, leader / follower state, replication lag. |
-| <a href="/docs/gql/query-management" target="_blank">**Query management**</a> | `SHOW QUERIES`, `KILL QUERY <id>`. | Identifying and stopping slow / runaway queries in real time. |
+| <a href="/docs/gql/query-management" target="_blank">**Query, session & task management**</a> | `SHOW QUERIES`, `KILL QUERY <id>`, `SHOW SESSIONS`, `KILL SESSION <id>`, `SHOW TASKS`. | Identifying and stopping slow/runaway queries, idle/active sessions, and background tasks in real time. |
 
 Production monitoring is rarely a single surface. The default stack is: metrics scraped into Prometheus + Grafana, logs shipped to a search backend (Loki, OpenSearch), health checks driving the load balancer, and `SHOW HA STATUS` polled on a slower cadence for on-call dashboards.
 
@@ -80,7 +80,7 @@ Hardware samples are cached for 1 s — multiple `Snapshot()` calls inside a sec
 
 ### Scraping
 
-The `/metrics` endpoint is served by the gRPC server layer and exports both gRPC server series and the database engine's `ultipagqldb_*` series (including plan cache `ultipagqldb_plan_cache_{hits,misses,stale,refused,clears,evictions}_total`, `_entries`, `_hit_rate`, parse cache, statement, heap, and goroutine metrics), read at each scrape. Point your Prometheus job at the configured endpoint (consult the install or your operator); a default config typically scrapes every 15–30 s. For per-graph plan cache counters inside a GQL session, run `RETURN DB.PLAN_CACHE_STATS()`.
+The `/metrics` endpoint is served by the gRPC server layer and exports both gRPC server series and the database engine's `ultipagqldb_*` series (including plan cache `ultipagqldb_plan_cache_{hits,misses,stale,refused,clears,evictions}_total`, `_entries`, `_hit_rate`, parse cache, statement, heap, and goroutine metrics), read at each scrape. Point your Prometheus job at the configured endpoint (consult the install or your operator); a default config typically scrapes every 15–30 s. For per-graph plan cache counters inside a GQL session (including 2-hit admission `hotEvictions`, `notAdmitted`, and parse-cache statistics), run `RETURN DB.PLAN_CACHE_STATS()`. For persisted task records across restarts, see [Background Tasks](/docs/gql/query-management#Background-Tasks) (finished tasks are stored per database under `<db>/tasks/` for ~1 hour or until `DELETE TASK`).
 
 A snapshot is collected on demand each scrape — the 10s collection ticker is a pacing hint, not a hard cadence. Metric timestamps are server-side, so clock skew between scrapers shows up as a per-metric attribute.
 

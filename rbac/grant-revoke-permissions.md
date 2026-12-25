@@ -4,10 +4,13 @@
 
 Ultipa GQLDB provides fine-grained permission operations organized by category. Each operation can be applied at one or more scopes: the database, a specific graph, a node label, an edge label, or a stored procedure within a graph.
 
-When a user attempts an operation, access is allowed only if one of their roles has been granted that permission for the requested scope. Otherwise it is rejected. This is **default-deny**: a user starts with no access and gains only what is explicitly granted.
+When a user attempts an operation, access is evaluated from all roles assigned to the user under **default-deny**:
 
-- `GRANT` allows a permission.
-- `REVOKE` removes a grant, returning that permission to the default-denied state.
+- `GRANT` adds an `ALLOW` rule. Graph-level and label-level `ALLOW` grants **combine additively** (union), so granting both graph-wide `READ` and a label-scoped `READ` does not restrict the graph grant.
+- `DENY` adds a `DENY` rule, which **overrides any `ALLOW`** (use `DENY` rather than a narrower `ALLOW` to exclude sensitive labels under a graph-level grant). Accounts holding database-scoped `ADMIN` bypass all `DENY` rules, and `DENY ... TO ROLE admin` is refused.
+- `REVOKE` removes a matching `GRANT` or `DENY` rule, returning that permission to the default-denied state.
+
+Catalog visibility follows access rights: `SHOW GRAPHS` and `SHOW COMPUTE GRAPHS` list only graphs where the caller holds at least one non-denied right, `DESCRIBE GRAPH`, `SHOW COMPUTE STATUS ON GRAPH`, and `SHOW COMPUTE CONFIG ON GRAPH` refuse unauthorized graphs before checking existence, and `SHOW GRAPH TYPES` / `DESCRIBE GRAPH TYPE` require `SHOW_SCHEMA` (or a graph-type schema right).
 
 ## Scopes
 
@@ -79,8 +82,8 @@ Returns columns `operation`, `description`, and `valid_scopes`.
 | Operation | Description | Valid Scopes |
 | -- | -- | -- |
 | `READ` | Query and read data | DATABASE, GRAPH, NODE, EDGE |
-| `INSERT` | Insert new nodes and edges | DATABASE, GRAPH, NODE, EDGE |
-| `UPDATE` | Update existing data | DATABASE, GRAPH, NODE, EDGE |
+| `INSERT` | Insert new nodes and edges (including `INSERT OVERWRITE` / `UPSERT` of a new `_id`) | DATABASE, GRAPH, NODE, EDGE |
+| `UPDATE` | Update existing data (`SET`, `REMOVE`, and `INSERT OVERWRITE` / `UPSERT` of an existing `_id`) | DATABASE, GRAPH, NODE, EDGE |
 | `DELETE` | Delete nodes and edges | DATABASE, GRAPH, NODE, EDGE |
 | `MERGE` | Merge (upsert) operations | DATABASE, GRAPH |
 | `ALL_DATA` | All data ops (READ + INSERT + UPDATE + DELETE + MERGE) | DATABASE, GRAPH |
@@ -130,7 +133,7 @@ Returns columns `operation`, `description`, and `valid_scopes`.
 | Operation | Description | Valid Scopes |
 | -- | -- | -- |
 | `MANAGE_TASK` | `TOP`, `KILL`, `SHOW TASK`, `DELETE TASK` | DATABASE |
-| `MANAGE_QUERY` | `TOP QUERIES`, `KILL QUERY`, `SHOW QUERIES` | DATABASE |
+| `MANAGE_QUERY` | `TOP QUERIES`, `KILL QUERY`, `SHOW QUERIES`; `SHOW SESSIONS` / `SHOW SESSION`, `KILL` / `STOP SESSION`; `SHOW TRANSACTIONS`, `STOP` / `KILL TRANSACTION`, `RESET TRANSACTIONS` on every account's queries, sessions, and transactions | DATABASE |
 
 ### Security Management
 
@@ -162,8 +165,8 @@ A function or procedure that changes state is checked against the right the equi
 
 | Call | Right needed |
 | -- | -- |
-| `DB.BACKUP` | `BACKUP` |
-| `DB.RESTORE` | `RESTORE` |
+| `DB.BACKUP`, `DB.BACKUPS` | `BACKUP` at database scope (`-backup-dir` enforced) |
+| `DB.RESTORE` | `RESTORE` at database scope (`-backup-dir` enforced) |
 | The repair functions | `ANALYZE` |
 | `DB.DELETE_ORPHANS_EDGES` | `DELETE` on the whole graph |
 | `AI.SET_*`, `AI.SAVE_SKILL`, `AI.DROP_SKILL`, `AI.RATE`, `AI.TRACE`, `AI.TRACES` | `ADMIN` |
@@ -244,6 +247,24 @@ GRANT EXECUTE_PROCEDURE ON GRAPH sales PROCEDURE calc_revenue TO ROLE analyst
 GRANT EXECUTE_PROCEDURE ON GRAPH sales PROCEDURE * TO ROLE proc_runner
 ```
 
+## Denying Permissions to Roles
+
+`DENY` blocks a permission even when another role or broader graph-level grant allows it:
+
+```syntax
+<deny statement> ::=
+  "DENY" <operation> [ { "," <operation> } ...] "ON" <scope> "TO" [ "ROLE" ] <role name>
+```
+
+Because `ALLOW` grants union across roles and scopes, use `DENY` to carve out restricted labels under a graph-level grant:
+
+```gql
+GRANT READ ON GRAPH social_network TO ROLE analytics
+DENY  READ ON GRAPH social_network NODE Salary TO ROLE analytics
+```
+
+`REVOKE` removes either a `GRANT` or a `DENY` matching that operation and scope.
+
 ## Revoking Permissions from Roles
 
 ```syntax
@@ -283,7 +304,8 @@ Result columns:
 | `operation` | The permission operation, e.g., `READ`, `INSERT`, `CREATE_INDEX` |
 | `scope` | Scope level: `DATABASE`, `GRAPH`, `NODE`, `EDGE`, or `PROCEDURE` |
 | `resource` | The specific resource the grant applies to (graph name, label, procedure name, or `*`) |
-| `effect` | `ALLOW` for grants issued through GQL |
+| `property` | Reserved column for future property-level permissions (not yet supported in GQL `GRANT`/`DENY` syntax) |
+| `effect` | `ALLOW` (from `GRANT`) or `DENY` (from `DENY`) |
 
 ## Examples
 

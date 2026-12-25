@@ -32,6 +32,10 @@ INSERT (p1:Paper {_id:'P1', title:'Efficient Graph Search', score:6, author:'Ale
        (p2)-[:Cites {weight:1}]->(p3)
 ```
 
+## Order Across Types
+
+Unlike `<`, `<=`, `>`, `>=`, and `=` predicates (where comparing strings against numbers returns `false`), `ORDER BY`, `min()`, and `max()` apply a total value ordering across mixed types so sorting is deterministic: **String < Boolean < Number** (`NaN` sorts after all finite numbers). To sort a string property numerically, cast explicitly (for example `ORDER BY to_integer(n.code)`).
+
 ## Ordering by Property
 
 ```gql

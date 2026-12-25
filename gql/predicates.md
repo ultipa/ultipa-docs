@@ -112,12 +112,14 @@ Paths are similar to lists, as they consist of sequences of nodes and edges.
 
 ### Cross-Type Comparisons
 
-Comparisons between different type categories (e.g., string vs. number, boolean vs. integer) are not supported. Values must be of the same type or within the same category (e.g., integer and float) to be compared. Use explicit conversion functions like `cast()` when needed.
-
-<p tit="GQL - Error">
+- **Numbers and strings never match:** between a string and a number (`1 < 'a'`, `'a' < 1`, `1 <= '1'`, `'5' = 5`), `<`, `<=`, `>`, `>=`, `=`, `IN`, and `BETWEEN` all evaluate to `false` without raising an error, while `<>` (and `NOT (1 < 'a')`) evaluates to `true`. This applies uniformly across `WHERE`/`FILTER`, pattern property maps, `CASE`, `MERGE`, `NULLIF`, `LIST_CONTAINS`, element-wise list/map comparisons, indexes, and stored procedure bodies. Use explicit casts (`TO_INTEGER()`, `TO_STRING()`, etc.) when converting text properties. Numbers of different numeric types (`INT`, `FLOAT`, `DECIMAL`) compare by value, and temporal values still compare against formatted date/time strings.
+- **`NaN` is unordered:** any ordering or equality comparison (`<`, `<=`, `>`, `>=`, `=`, `BETWEEN`) against `NaN` evaluates to `false`, and `<>` evaluates to `true` (even `TO_FLOAT('NaN') = TO_FLOAT('NaN')` is `false`).
+- **Sorting vs. predicates:** unlike filter comparisons, `ORDER BY`, `min()`, and `max()` apply a total value ordering across types (**String < Boolean < Number**, with `NaN` placed after all other numbers). See <a target="_blank" href="/docs/gql/order-by">ORDER BY</a>.
 
 ```gql
-RETURN "42" > 10 // cannot compare STRING with INTEGER
+RETURN 1 < 'a', 1 <= '1', '5' = 5     -- false, false, false
+RETURN 1 <> 'a', NOT (1 < 'a')        -- true, true
+RETURN 5 = 5.0, TO_DECIMAL('5') < 6   -- true, true
 ```
 
 ## Exists Predicate

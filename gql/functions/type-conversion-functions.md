@@ -135,6 +135,51 @@ RETURN to_float("3.14"), to_float(42), to_float(true)
 
 Result: 3.14, 42, 1
 
+## to_decimal()
+
+Converts a numeric or string value to an exact `DECIMAL` with an optional scale using **round-half-to-even** (banker's rounding, matching `cast(... AS DECIMAL(p, s))`). Contrast with `round()`, which uses round-half-away-from-zero.
+
+<table style="width: 100%;">
+  <colgroup>
+    <col style="width:20%;">
+    <col style="width:15%;">
+    <col style="width:17%;">
+    <col>
+  </colgroup>
+  <tbody>
+    <tr>
+      <td><b>Syntax</b></td>
+      <td colspan="3"><code>to_decimal(&lt;value&gt;[, &lt;scale&gt;])</code></td>
+    </tr>
+    <tr>
+      <td rowspan="3"><b>Arguments</b></td>
+      <td><b>Name</b></td>
+      <td><b>Type</b></td>
+      <td><b>Description</b></td>
+    </tr>
+    <tr>
+      <td><code>&lt;value&gt;</code></td>
+      <td>Numeric or <code>STRING</code></td>
+      <td>The numeric or decimal string value to convert</td>
+    </tr>
+    <tr>
+      <td><code>&lt;scale&gt;</code></td>
+      <td><code>INT</code></td>
+      <td>Optional decimal places to round to using round-half-to-even</td>
+    </tr>
+    <tr>
+      <td><b>Return Type</b></td>
+      <td colspan="3"><code>DECIMAL</code></td>
+    </tr>
+  </tbody>
+</table>
+
+```gql
+RETURN to_decimal("12.345"), to_decimal("2.5", 0)
+```
+
+Result: `12.345`, `2`
+
 ## to_string()
 
 Converts a value to a string. Returns `null` if conversion is not possible.
