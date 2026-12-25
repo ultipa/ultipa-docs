@@ -31,6 +31,7 @@ GQLDB **6.4.2** is a feature and quality release over `6.4.1`, retaining full Da
 - **Tombstone reclamation during full compaction:** Explicit full compaction reclaims expired tombstones when no deeper level holds files while preserving active snapshot/retention bounds.
 - **Shutdown write-amplification guard:** Graceful shutdown skips rewriting large L1 tables (`>= 16 MiB` at `>= 16x` write amplification) solely to drain tiny non-urgent L0 files (`<= 2 MiB`).
 - **Consistent embedded Go timeout/cancellation errors:** `db.Query` / `tx.Query` checkpoints consistently wrap execution errors into structured engine codes (`5018` / `6001`) while preserving `errors.Is` and `WaitReason`.
+- **Verified production upgrade benchmarks (`6.3.7` → `6.4.2`):** Across multi-graph production knowledge-graph deployments with full-text indexes, upgrading in place to `6.4.2` reduced total disk usage by **~9%–11%** (`33 GB → 30 GB` and `37 GB → 33 GB`, converting in ~5.4–8.5 min; edge-dense graphs see up to ~32%–39% savings), cut memory footprint by **35%–47%** (cgroup peak `46.0 → 26.5 GiB`, Go heap in use `22.03 → 11.61 GB`, resident RSS `18.7 → 12.2 GiB`) while eliminating cgroup `memory.high` throttling (`4,862–22,956 → 0`), and improved query performance by **~20% to 200%+** with zero regressions (`RETURN 1`: `1.0 → 0.4 ms`; fuzzy full-text search: `11.6 → 4.2 ms` and `13.7 → 4.6 ms`, first-hit `13.9 → 3.1 ms`; warm `CONTAINS`: `189.3 → 153.1 ms`, first-hit `431.2 → 163.9 ms`; production property/range-filter traversals: `49 → 9 ms`, `29 → 8 ms`, `20 → 15 ms`).
 
 ---
 

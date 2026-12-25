@@ -57,6 +57,8 @@ The right memory settings depend on graph size and access pattern. The flags bel
 | `-max-unary-rows` | Maximum rows returned by unary `Gql` (`0` = `10,000`). | Raise for clients without streaming; official drivers auto-fallback to `GqlStream`. |
 | `-max-msg-size` | Per-message gRPC limit (both directions). | Raise if large `INSERT` payloads or large `RETURN` result sets fail with `ResourceExhausted`. |
 
+In verified production upgrades from `6.3.7` to `6.4.2` on multi-graph full-text workloads, combined format, cache, and GC/cgroup tuning reduced live memory by **35%–47%** (cgroup peak `46.0 → 26.5 GiB`, resident RSS `18.7 → 12.2 GiB`, and cgroup `memory.high` throttling `4,862–22,956 → 0`), lowered mixed store disk usage by **~9%–11%** (`33 → 30 GB` and `37 → 33 GB`), and sped up queries by **~20% to 200%+** (`1.8×–4.5×` on full-text/fuzzy search and up to `5.4×` on multi-hop property/range filters) with zero regressions.
+
 ## Durability vs Write Throughput
 
 WAL fsync policy is the single biggest write-side knob:
